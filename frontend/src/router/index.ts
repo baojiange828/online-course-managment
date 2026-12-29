@@ -38,7 +38,7 @@ const routes: RouteRecordRaw[] = [
     path: '/register',
     name: 'Register',
     component: () => import('@/views/public/RegisterView.vue'),
-    meta: { title: '学生注册', requiresAuth: false }
+    meta: { title: '用户注册', requiresAuth: false }
   },
   {
     path: '/admin',
@@ -108,6 +108,18 @@ const routes: RouteRecordRaw[] = [
           roles: ['teacher'],
           inCourseContext: true,
           activeMenuKey: 'resources'
+        }
+      },
+      {
+        path: 'courses/:courseId/enrollments',
+        name: 'TeacherCourseEnrollments',
+        component: () => import('@/views/teacher/TeacherCourseEnrollments.vue'),
+        meta: {
+          title: '选课申请审批',
+          requiresAuth: true,
+          roles: ['teacher'],
+          inCourseContext: true,
+          activeMenuKey: 'enrollments'
         }
       },
       {

@@ -22,56 +22,77 @@
       <aside class="surface-card directory-pane" v-loading="loading">
         <div class="section-header">
           <h2 class="section-title">课程章节目录</h2>
-          <el-button link type="primary" size="small" @click="loadCourseTree">刷新</el-button>
+          <div class="dir-head-actions">
+            <el-button
+              v-if="flatChapters.length"
+              link
+              type="info"
+              size="small"
+              @click="toggleAllChapters"
+            >
+              {{ isAllCollapsed ? '全部展开' : '全部收起' }}
+            </el-button>
+            <el-button link type="primary" size="small" @click="loadCourseTree">刷新</el-button>
+          </div>
         </div>
 
         <div v-if="flatChapters.length || uncategorizedResources.length" class="dir-scroll">
           <div
-            v-for="item in flatChapters"
+            v-for="item in visibleChapters"
             :key="item.node.id"
             class="dir-chapter"
             :style="{ paddingLeft: `${item.depth * 14}px` }"
           >
-            <div class="dir-chapter-head">
-              <span v-if="item.node.week_no" class="dir-week">第{{ item.node.week_no }}周</span>
+            <div
+              class="dir-chapter-head is-clickable"
+              :title="isCollapsed(item.node.id) ? '点击展开本章节' : '点击收起本章节'"
+              @click="toggleChapterCollapse(item.node.id)"
+            >
+              <el-icon class="dir-collapse-icon">
+                <ArrowRight v-if="isCollapsed(item.node.id)" />
+                <ArrowDown v-else />
+              </el-icon>
               <span class="dir-chapter-title">{{ item.node.title }}</span>
+              <span v-if="item.node.week_no" class="dir-week">第{{ item.node.week_no }}周</span>
             </div>
 
-            <div v-if="item.node.knowledge_points?.length" class="dir-kps">
-              <span v-for="kp in item.node.knowledge_points" :key="kp.id" class="dir-kp-tag">
-                {{ kp.name }}
-              </span>
-            </div>
+            <template v-if="!isCollapsed(item.node.id)">
+              <div v-if="item.node.knowledge_points?.length" class="dir-kps">
+                <span v-for="kp in item.node.knowledge_points" :key="kp.id" class="dir-kp-tag">
+                  {{ kp.name }}
+                </span>
+              </div>
 
-            <div v-if="item.node.resources?.length" class="dir-res-list">
-              <div
-                v-for="res in item.node.resources"
-                :key="res.id"
-                class="dir-res-item"
-                :class="{
-                  'is-active': selectedResource?.id === res.id,
-                  'is-completed': res.progress?.is_completed
-                }"
-                @click="selectResource(res)"
-              >
-                <el-icon class="res-status-icon">
-                  <CircleCheckFilled v-if="res.progress?.is_completed" color="#16a34a" />
-                  <VideoPlay v-else-if="isVideoResource(res.resource_type, res.file_name, res.mime_type)" />
-                  <Headset v-else-if="isAudioResource(res.resource_type, res.file_name, res.mime_type)" />
-                  <Document v-else />
-                </el-icon>
-                <div class="dir-res-body">
-                  <div class="dir-res-title">{{ res.title }}</div>
-                  <div class="dir-res-meta">
-                    <span>{{ getResourceTypeLabel(res.resource_type) }}</span>
-                    <span v-if="(res.progress?.last_position_sec || 0) > 0">
-                      · 断点 {{ formatDuration(res.progress?.last_position_sec) }}
-                    </span>
+              <div v-if="item.node.resources?.length" class="dir-res-list">
+                <div
+                  v-for="res in item.node.resources"
+                  :key="res.id"
+                  class="dir-res-item"
+                  :class="{
+                    'is-active': selectedResource?.id === res.id,
+                    'is-completed': res.progress?.is_completed
+                  }"
+                  @click="selectResource(res)"
+                >
+                  <el-icon class="res-status-icon">
+                    <CircleCheckFilled v-if="res.progress?.is_completed" color="#16a34a" />
+                    <VideoPlay v-else-if="isVideoResource(res.resource_type, res.file_name, res.mime_type)" />
+                    <Headset v-else-if="isAudioResource(res.resource_type, res.file_name, res.mime_type)" />
+                    <Document v-else />
+                  </el-icon>
+                  <div class="dir-res-body">
+                    <div class="dir-res-title">{{ res.title }}</div>
+                    <div class="dir-res-meta">
+                      <span>{{ getResourceTypeLabel(res.resource_type) }}</span>
+                      <span v-if="(res.progress?.last_position_sec || 0) > 0">
+                        · 断点 {{ formatDuration(res.progress?.last_position_sec) }}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-            <div v-else class="dir-empty-sub">本章节暂无教学资源</div>
+              <div v-else-if="!item.node.children?.length" class="dir-empty-sub">本章节暂无教学资源</div>
+            </template>
           </div>
 
           <!-- Uncategorized resources -->
@@ -332,6 +353,50 @@ const flatChapters = computed<FlatChapter[]>(() => {
   return result
 })
 
+const collapsedChapterIds = ref<Set<number>>(new Set())
+
+function isCollapsed(chapterId: number): boolean {
+  return collapsedChapterIds.value.has(chapterId)
+}
+
+function toggleChapterCollapse(chapterId: number) {
+  const next = new Set(collapsedChapterIds.value)
+  if (next.has(chapterId)) {
+    next.delete(chapterId)
+  } else {
+    next.add(chapterId)
+  }
+  collapsedChapterIds.value = next
+}
+
+const isAllCollapsed = computed(
+  () =>
+    chapters.value.length > 0 &&
+    chapters.value.every((root) => collapsedChapterIds.value.has(root.id))
+)
+
+function toggleAllChapters() {
+  if (isAllCollapsed.value) {
+    collapsedChapterIds.value = new Set()
+  } else {
+    collapsedChapterIds.value = new Set(flatChapters.value.map((item) => item.node.id))
+  }
+}
+
+const visibleChapters = computed<FlatChapter[]>(() => {
+  const result: FlatChapter[] = []
+  const walk = (nodes: ChapterNode[], depth: number) => {
+    nodes.forEach((n) => {
+      result.push({ node: n, depth })
+      if (n.children?.length && !collapsedChapterIds.value.has(n.id)) {
+        walk(n.children, depth + 1)
+      }
+    })
+  }
+  walk(chapters.value, 0)
+  return result
+})
+
 const chapterResourceIds = computed(() => {
   const set = new Set<number>()
   flatChapters.value.forEach(({ node }) => {
@@ -577,6 +642,31 @@ onBeforeUnmount(() => {
   margin-bottom: 6px;
 }
 
+.dir-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dir-chapter-head.is-clickable {
+  cursor: pointer;
+  padding: 4px 6px;
+  margin-left: -6px;
+  border-radius: 6px;
+  user-select: none;
+  transition: background 0.15s ease;
+}
+
+.dir-chapter-head.is-clickable:hover {
+  background: var(--navy-50);
+}
+
+.dir-collapse-icon {
+  font-size: 13px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
 .dir-week {
   font-size: 11px;
   font-weight: 700;
@@ -585,6 +675,7 @@ onBeforeUnmount(() => {
   padding: 1px 6px;
   border-radius: 4px;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .dir-chapter-title {

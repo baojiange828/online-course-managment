@@ -7,10 +7,10 @@ from app.schemas.auth import (
     LoginRequest,
     PasswordChangeRequest,
     RegisterRequest,
-    UserInfo,
 )
 from app.schemas.common import ok
 from app.services.auth_service import AuthService
+from app.services.user_service import build_user_info
 from app.storage.database import get_db
 
 router = APIRouter(prefix="/auth", tags=["认证鉴权"])
@@ -24,13 +24,16 @@ def login(req: LoginRequest, db: Session = Depends(get_db)):
 
 @router.post("/register")
 def register(req: RegisterRequest, db: Session = Depends(get_db)):
-    user = AuthService.register_student(db, req)
+    user = AuthService.register_user(db, req)
     return ok(user.model_dump())
 
 
 @router.get("/me")
-def get_me(current_user: User = Depends(get_current_user)):
-    return ok(UserInfo.model_validate(current_user).model_dump())
+def get_me(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return ok(build_user_info(db, current_user).model_dump())
 
 
 @router.put("/password")

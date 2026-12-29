@@ -28,14 +28,65 @@ export interface PaginatedData<T> {
   page_size: number
 }
 
+export interface ClassBrief {
+  id: number
+  major_id: number
+  name: string
+  grade_year: number
+}
+
+export interface MajorWithClasses {
+  id: number
+  discipline: string
+  major_category: string
+  name: string
+  code: string
+  classes: ClassBrief[]
+}
+
+export interface MajorCategoryTreeNode {
+  value: string
+  label: string
+  children: MajorWithClasses[]
+}
+
+export interface DisciplineTreeNode {
+  value: string
+  label: string
+  children: MajorCategoryTreeNode[]
+}
+
+export interface ClassDetailItem {
+  id: number
+  major_id: number
+  major_name: string
+  discipline: string
+  major_category: string
+  name: string
+  grade_year: number
+}
+
+export interface MajorsTreeResponse {
+  tree: DisciplineTreeNode[]
+  majors: MajorWithClasses[]
+  classes: ClassDetailItem[]
+}
+
 export interface UserInfo {
   id: number
+  user_code: string
   username: string
   real_name: string
   role: UserRole
-  user_code: string
+  major_id?: number | null
   major?: string | null
+  discipline?: string | null
+  major_category?: string | null
+  class_id?: number | null
   class_name?: string | null
+  enrollment_year?: number | null
+  title?: string | null
+  department?: string | null
   email?: string | null
   phone?: string | null
   is_active: boolean
@@ -44,7 +95,7 @@ export interface UserInfo {
 }
 
 export interface LoginPayload {
-  username: string
+  user_code: string
   password: string
 }
 
@@ -55,12 +106,15 @@ export interface LoginResponse {
 }
 
 export interface RegisterPayload {
+  role: 'student' | 'teacher'
+  user_code: string
   username: string
   password: string
   real_name: string
-  user_code: string
-  major: string
-  class_name: string
+  major_id?: number
+  class_id?: number
+  title?: string
+  department?: string
   email?: string
   phone?: string
 }
@@ -102,6 +156,7 @@ export interface CourseInfo {
   total_resources?: number
   progress_percent?: number
   pending_grading_count?: number
+  pending_enrollment_count?: number
   enrollment_status?: EnrollmentStatus | null
   is_lead?: boolean
 }
@@ -209,6 +264,7 @@ export interface TeacherOverviewCourse {
   student_count: number
   resource_count: number
   pending_grading_count: number
+  pending_enrollment_count?: number
   description?: string | null
   credit?: number
   total_hours?: number
@@ -218,6 +274,7 @@ export interface TeacherOverviewData {
   course_count: number
   total_students: number
   pending_grading_count: number
+  pending_enrollment_count?: number
   resource_count: number
   courses: TeacherOverviewCourse[]
 }

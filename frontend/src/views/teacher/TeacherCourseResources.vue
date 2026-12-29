@@ -22,20 +22,31 @@
       <section class="surface-card chapter-pane" v-loading="treeLoading">
         <div class="section-header">
           <h2 class="section-title">课程章节与知识点树</h2>
-          <el-button
-            v-if="selectedChapterId !== null"
-            link
-            type="primary"
-            size="small"
-            @click="selectedChapterId = null"
-          >
-            查看全部资源
-          </el-button>
+          <div style="display: flex; align-items: center; gap: 6px">
+            <el-button
+              v-if="flatChapters.length"
+              link
+              type="info"
+              size="small"
+              @click="toggleAllChapters"
+            >
+              {{ isAllCollapsed ? '全部展开' : '全部收起' }}
+            </el-button>
+            <el-button
+              v-if="selectedChapterId !== null"
+              link
+              type="primary"
+              size="small"
+              @click="selectedChapterId = null"
+            >
+              查看全部资源
+            </el-button>
+          </div>
         </div>
 
         <div v-if="flatChapters.length" class="chapter-tree-list">
           <div
-            v-for="item in flatChapters"
+            v-for="item in visibleChapters"
             :key="item.node.id"
             class="chapter-block"
             :style="{ marginLeft: `${item.depth * 18}px` }"
@@ -46,8 +57,19 @@
               @click="selectedChapterId = item.node.id"
             >
               <div class="chapter-row-main">
-                <span v-if="item.node.week_no" class="week-pill">第{{ item.node.week_no }}周</span>
+                <button
+                  type="button"
+                  class="chapter-toggle-btn"
+                  :title="isCollapsed(item.node.id) ? '展开小节' : '收起小节'"
+                  @click.stop="toggleChapterCollapse(item.node.id)"
+                >
+                  <el-icon>
+                    <ArrowRight v-if="isCollapsed(item.node.id)" />
+                    <ArrowDown v-else />
+                  </el-icon>
+                </button>
                 <span class="chapter-title">{{ item.node.title }}</span>
+                <span v-if="item.node.week_no" class="week-pill">第{{ item.node.week_no }}周</span>
                 <span class="chapter-res-count">{{ item.node.resources?.length || 0 }} 份资料</span>
               </div>
 
@@ -75,25 +97,27 @@
               </div>
             </div>
 
-            <div v-if="item.node.summary" class="chapter-summary">{{ item.node.summary }}</div>
+            <template v-if="!isCollapsed(item.node.id)">
+              <div v-if="item.node.summary" class="chapter-summary">{{ item.node.summary }}</div>
 
-            <!-- Knowledge Points under this chapter -->
-            <div v-if="item.node.knowledge_points?.length" class="kp-list">
-              <div
-                v-for="kp in item.node.knowledge_points"
-                :key="kp.id"
-                class="kp-chip"
-              >
-                <el-tag :type="getDifficultyMeta(kp.difficulty).type" size="small" effect="plain">
-                  {{ getDifficultyMeta(kp.difficulty).label }}
-                </el-tag>
-                <span class="kp-name">{{ kp.name }}</span>
-                <div class="kp-ops">
-                  <el-button link type="primary" size="small" @click="openEditKp(kp)">编辑</el-button>
-                  <el-button link type="danger" size="small" @click="handleDeleteKp(kp)">删除</el-button>
+              <!-- Knowledge Points under this chapter -->
+              <div v-if="item.node.knowledge_points?.length" class="kp-list">
+                <div
+                  v-for="kp in item.node.knowledge_points"
+                  :key="kp.id"
+                  class="kp-chip"
+                >
+                  <el-tag :type="getDifficultyMeta(kp.difficulty).type" size="small" effect="plain">
+                    {{ getDifficultyMeta(kp.difficulty).label }}
+                  </el-tag>
+                  <span class="kp-name">{{ kp.name }}</span>
+                  <div class="kp-ops">
+                    <el-button link type="primary" size="small" @click="openEditKp(kp)">编辑</el-button>
+                    <el-button link type="danger" size="small" @click="handleDeleteKp(kp)">删除</el-button>
+                  </div>
                 </div>
               </div>
-            </div>
+            </template>
           </div>
         </div>
 
@@ -484,6 +508,50 @@ const flatChapters = computed<FlatChapter[]>(() => {
     nodes.forEach((n) => {
       result.push({ node: n, depth })
       if (n.children?.length) {
+        walk(n.children, depth + 1)
+      }
+    })
+  }
+  walk(chapters.value, 0)
+  return result
+})
+
+const collapsedChapterIds = ref<Set<number>>(new Set())
+
+function isCollapsed(chapterId: number): boolean {
+  return collapsedChapterIds.value.has(chapterId)
+}
+
+function toggleChapterCollapse(chapterId: number) {
+  const next = new Set(collapsedChapterIds.value)
+  if (next.has(chapterId)) {
+    next.delete(chapterId)
+  } else {
+    next.add(chapterId)
+  }
+  collapsedChapterIds.value = next
+}
+
+const isAllCollapsed = computed(
+  () =>
+    chapters.value.length > 0 &&
+    chapters.value.every((root) => collapsedChapterIds.value.has(root.id))
+)
+
+function toggleAllChapters() {
+  if (isAllCollapsed.value) {
+    collapsedChapterIds.value = new Set()
+  } else {
+    collapsedChapterIds.value = new Set(flatChapters.value.map((item) => item.node.id))
+  }
+}
+
+const visibleChapters = computed<FlatChapter[]>(() => {
+  const result: FlatChapter[] = []
+  const walk = (nodes: ChapterNode[], depth: number) => {
+    nodes.forEach((n) => {
+      result.push({ node: n, depth })
+      if (n.children?.length && !collapsedChapterIds.value.has(n.id)) {
         walk(n.children, depth + 1)
       }
     })
@@ -943,6 +1011,26 @@ function openUrl(url: string) {
   gap: 7px;
   flex-wrap: wrap;
   min-width: 0;
+}
+
+.chapter-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.chapter-toggle-btn:hover {
+  background: rgba(27, 54, 93, 0.08);
+  color: var(--navy-800);
 }
 
 .week-pill {

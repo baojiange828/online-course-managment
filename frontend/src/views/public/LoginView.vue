@@ -27,7 +27,7 @@
       <section class="auth-card">
         <div class="auth-card-header">
           <h2>统一身份登录</h2>
-          <p>请输入账号与密码，系统将自动跳转至对应角色工作台</p>
+          <p>请使用 6 位纯数字学号（学生）或 8 位纯数字工号（教师/管理员）登录</p>
         </div>
 
         <el-form
@@ -38,10 +38,11 @@
           size="large"
           @submit.prevent="handleLogin"
         >
-          <el-form-item label="用户名" prop="username">
+          <el-form-item label="学号 / 工号" prop="user_code">
             <el-input
-              v-model.trim="form.username"
-              placeholder="请输入用户名（如 admin / teacher1 / student1）"
+              v-model.trim="form.user_code"
+              maxlength="8"
+              placeholder="学生输入 6 位学号，教师/管理员输入 8 位工号"
               prefix-icon="User"
               clearable
             />
@@ -69,38 +70,38 @@
         </el-form>
 
         <div class="quick-demo-box">
-          <div class="quick-demo-title">演示测试账号一键填入</div>
+          <div class="quick-demo-title">演示测试账号一键填入（支持同浏览器多标签分别登录）</div>
           <div class="quick-demo-grid">
             <button
               type="button"
               class="demo-chip"
-              @click="fillDemo('admin', 'Admin@123')"
+              @click="fillDemo('10000001', 'Admin@123')"
             >
               <span class="demo-chip-role">管理员</span>
-              <span class="demo-chip-acc">admin</span>
+              <span class="demo-chip-acc">10000001</span>
             </button>
             <button
               type="button"
               class="demo-chip"
-              @click="fillDemo('teacher1', 'Teacher@123')"
+              @click="fillDemo('20260001', 'Teacher@123')"
             >
               <span class="demo-chip-role">任课教师</span>
-              <span class="demo-chip-acc">teacher1</span>
+              <span class="demo-chip-acc">20260001</span>
             </button>
             <button
               type="button"
               class="demo-chip"
-              @click="fillDemo('student1', 'Student@123')"
+              @click="fillDemo('220101', 'Student@123')"
             >
               <span class="demo-chip-role">学生</span>
-              <span class="demo-chip-acc">student1</span>
+              <span class="demo-chip-acc">220101</span>
             </button>
           </div>
         </div>
 
         <div class="auth-footer">
-          <span>还没有学生账号？</span>
-          <router-link to="/register">立即注册学生账号</router-link>
+          <span>还没有账号？</span>
+          <router-link to="/register">立即注册（学生 / 教师）</router-link>
         </div>
       </section>
     </div>
@@ -121,19 +122,33 @@ const formRef = ref<FormInstance>()
 const loading = ref(false)
 
 const form = reactive({
-  username: '',
+  user_code: '',
   password: ''
 })
 
 const rules: FormRules = {
-  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
-  password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
+  user_code: [
+    { required: true, message: '请输入学号或工号', trigger: 'blur' },
+    {
+      validator: (_rule, value, callback) => {
+        const v = String(value || '').trim()
+        if (!/^\d{6}$|^\d{8}$/.test(v)) {
+          callback(new Error('请输入 6 位纯数字学号（学生）或 8 位纯数字工号（教师/管理员）'))
+        } else {
+          callback()
+        }
+      },
+      trigger: ['blur', 'change']
+    }
+  ],
+  password: [{ required: true, message: '请输入登录密码', trigger: 'blur' }]
 }
 
-function fillDemo(username: string, password: string) {
-  form.username = username
+function fillDemo(userCode: string, password: string) {
+  form.user_code = userCode
   form.password = password
-  ElMessage.info(`已填入测试账号 ${username}`)
+  formRef.value?.clearValidate()
+  ElMessage.info(`已填入测试账号 ${userCode}`)
 }
 
 async function handleLogin() {
@@ -144,7 +159,7 @@ async function handleLogin() {
   loading.value = true
   try {
     const res = await auth.login({
-      username: form.username,
+      user_code: form.user_code,
       password: form.password
     })
     ElMessage.success(`欢迎回来，${res.user.real_name}`)

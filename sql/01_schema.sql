@@ -1,8 +1,13 @@
 -- ============================================================================
--- 《在线课程管理系统设计与实现》数据库建库与建表脚本
+-- 《在线课程管理系统设计与实现》数据库建库与建表脚本（26 表 3NF 重构版）
 -- 文件: 01_schema.sql
 -- 目标数据库: MySQL 8.0+ (InnoDB / utf8mb4 / utf8mb4_0900_ai_ci)
--- 说明: 严格对齐技术报告 3.3 节（表 3-5 ~ 表 3-27）与设计方案，包含全部 22 张表与 36 项核心索引
+-- 说明:
+--   1. 采用「统一账号基础表(users) + 学生档案表(students) / 教师档案表(teachers)
+--      + 专业目录表(majors) / 行政班级表(classes)」的 3NF 规范设计，共 26 张表。
+--   2. users.username 允许重复（普通索引），全局唯一登录标识为 user_code
+--      （学生为 6 位纯数字学号，教师与管理员为 8 位纯数字工号）。
+--   3. students.class_id 外键参照 classes.id，classes.major_id 外键参照 majors.id。
 -- ============================================================================
 
 SET NAMES utf8mb4;
@@ -14,31 +19,90 @@ CREATE DATABASE IF NOT EXISTS `online_course_mgmt`
 USE `online_course_mgmt`;
 
 -- ============================================================================
--- 一、用户与课程权限域（4 张表）
+-- 一、教务字典与用户权限域（8 张表）
 -- ============================================================================
 
--- 1. 用户信息表（users，表 3-5）
+-- 1. 专业目录表（majors）
+CREATE TABLE IF NOT EXISTS `majors` (
+    `id`             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '专业编号',
+    `discipline`     VARCHAR(50) NOT NULL COMMENT '学科大类（如工学、理学、管理学）',
+    `major_category` VARCHAR(80) NOT NULL COMMENT '专业类（如计算机类、电子信息类、数学类）',
+    `name`           VARCHAR(100) NOT NULL COMMENT '具体专业名称',
+    `code`           VARCHAR(32) NOT NULL COMMENT '教育部专业代码',
+    `sort_order`     INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '排序号',
+    `is_active`      TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用：0停用，1启用',
+    `created_at`     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_majors_name` (`name`),
+    UNIQUE KEY `uk_majors_code` (`code`),
+    KEY `idx_majors_tree` (`discipline`, `major_category`, `sort_order`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='专业目录表';
+
+-- 2. 行政班级表（classes）
+CREATE TABLE IF NOT EXISTS `classes` (
+    `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '班级编号',
+    `major_id`   BIGINT UNSIGNED NOT NULL COMMENT '所属专业编号',
+    `name`       VARCHAR(50) NOT NULL COMMENT '班级名称（如计科2201）',
+    `grade_year` SMALLINT UNSIGNED NOT NULL COMMENT '年级年份（如2022）',
+    `is_active`  TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用：0停用，1启用',
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_classes_name` (`name`),
+    KEY `idx_classes_major_grade` (`major_id`, `grade_year`),
+    CONSTRAINT `fk_classes_major` FOREIGN KEY (`major_id`) REFERENCES `majors` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='行政班级表';
+
+-- 3. 统一账号基础表（users）
 CREATE TABLE IF NOT EXISTS `users` (
     `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '用户编号',
-    `username`      VARCHAR(50) NOT NULL COMMENT '登录账号，3至50位字母数字下划线',
+    `user_code`     VARCHAR(16) NOT NULL COMMENT '全局唯一登录凭证（学生6位纯数字学号，教师/管理员8位纯数字工号）',
+    `username`      VARCHAR(50) NOT NULL COMMENT '用户昵称/用户名（允许重复，2至20位中英文数字下划线）',
     `password_hash` VARCHAR(255) NOT NULL COMMENT 'Bcrypt加盐密码哈希',
     `real_name`     VARCHAR(50) NOT NULL COMMENT '真实姓名',
     `role`          ENUM('admin', 'teacher', 'student') NOT NULL DEFAULT 'student' COMMENT '用户角色',
-    `user_code`     VARCHAR(32) NOT NULL COMMENT '学号或工号',
-    `major`         VARCHAR(100) DEFAULT NULL COMMENT '所属专业（课程推荐与统计属性）',
-    `class_name`    VARCHAR(50) DEFAULT NULL COMMENT '所属班级（按班级导出作业与成绩统计）',
     `email`         VARCHAR(100) DEFAULT NULL COMMENT '电子邮箱',
     `phone`         VARCHAR(20) DEFAULT NULL COMMENT '手机号码',
     `is_active`     TINYINT(1) NOT NULL DEFAULT 1 COMMENT '账号启用状态：0禁用，1启用',
     `created_at`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updated_at`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_users_username` (`username`),
     UNIQUE KEY `uk_users_user_code` (`user_code`),
-    KEY `idx_users_role_major_class` (`role`, `major`, `class_name`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户信息表';
+    KEY `idx_users_username` (`username`),
+    KEY `idx_users_role_active` (`role`, `is_active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='统一账号基础表';
 
--- 2. 课程信息表（courses，表 3-6）
+-- 4. 学生档案表（students，1:1 绑定学生账号，外键关联班级表）
+CREATE TABLE IF NOT EXISTS `students` (
+    `user_id`         BIGINT UNSIGNED NOT NULL COMMENT '关联用户编号（主键兼外键）',
+    `student_no`      CHAR(6) NOT NULL COMMENT '6位纯数字学号',
+    `class_id`        BIGINT UNSIGNED NOT NULL COMMENT '所属行政班级编号',
+    `enrollment_year` SMALLINT UNSIGNED DEFAULT NULL COMMENT '入学年份',
+    `created_at`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updated_at`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`user_id`),
+    UNIQUE KEY `uk_students_student_no` (`student_no`),
+    KEY `idx_students_class` (`class_id`),
+    CONSTRAINT `fk_students_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_students_class` FOREIGN KEY (`class_id`) REFERENCES `classes` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学生档案表';
+
+-- 5. 教师档案表（teachers，1:1 绑定教师账号，可选外键关联专业表）
+CREATE TABLE IF NOT EXISTS `teachers` (
+    `user_id`    BIGINT UNSIGNED NOT NULL COMMENT '关联用户编号（主键兼外键）',
+    `teacher_no` CHAR(8) NOT NULL COMMENT '8位纯数字工号',
+    `major_id`   BIGINT UNSIGNED DEFAULT NULL COMMENT '所属专业方向编号（选填）',
+    `title`      VARCHAR(50) DEFAULT NULL COMMENT '职称（如教授、副教授、讲师）',
+    `department` VARCHAR(100) DEFAULT NULL COMMENT '所属院系',
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`user_id`),
+    UNIQUE KEY `uk_teachers_teacher_no` (`teacher_no`),
+    KEY `idx_teachers_major` (`major_id`),
+    CONSTRAINT `fk_teachers_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_teachers_major` FOREIGN KEY (`major_id`) REFERENCES `majors` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='教师档案表';
+
+-- 6. 课程信息表（courses）
 CREATE TABLE IF NOT EXISTS `courses` (
     `id`               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '课程编号',
     `course_code`      VARCHAR(32) NOT NULL COMMENT '课程代码，如CS101',
@@ -61,7 +125,7 @@ CREATE TABLE IF NOT EXISTS `courses` (
     CONSTRAINT `fk_courses_created_by` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程信息表';
 
--- 3. 课程教师关联表（course_teachers，表 3-7）
+-- 7. 课程教师关联表（course_teachers）
 CREATE TABLE IF NOT EXISTS `course_teachers` (
     `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '关联记录编号',
     `course_id`   BIGINT UNSIGNED NOT NULL COMMENT '课程编号',
@@ -74,11 +138,11 @@ CREATE TABLE IF NOT EXISTS `course_teachers` (
     KEY `idx_course_teachers_teacher` (`teacher_id`),
     KEY `idx_course_teachers_assigned_by` (`assigned_by`),
     CONSTRAINT `fk_course_teachers_course` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE,
-    CONSTRAINT `fk_course_teachers_teacher` FOREIGN KEY (`teacher_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT,
+    CONSTRAINT `fk_course_teachers_teacher` FOREIGN KEY (`teacher_id`) REFERENCES `teachers` (`user_id`) ON DELETE RESTRICT,
     CONSTRAINT `fk_course_teachers_assigned_by` FOREIGN KEY (`assigned_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程教师关联表';
 
--- 4. 学生选课授权表（course_enrollments，表 3-8）
+-- 8. 学生选课授权表（course_enrollments）
 CREATE TABLE IF NOT EXISTS `course_enrollments` (
     `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '选课记录编号',
     `course_id`   BIGINT UNSIGNED NOT NULL COMMENT '课程编号',
@@ -95,7 +159,7 @@ CREATE TABLE IF NOT EXISTS `course_enrollments` (
     KEY `idx_course_enrollments_course_status` (`course_id`, `status`),
     KEY `idx_course_enrollments_approved_by` (`approved_by`),
     CONSTRAINT `fk_course_enrollments_course` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE,
-    CONSTRAINT `fk_course_enrollments_student` FOREIGN KEY (`student_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT,
+    CONSTRAINT `fk_course_enrollments_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`user_id`) ON DELETE RESTRICT,
     CONSTRAINT `fk_course_enrollments_approved_by` FOREIGN KEY (`approved_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学生选课授权表';
 
@@ -103,7 +167,7 @@ CREATE TABLE IF NOT EXISTS `course_enrollments` (
 -- 二、课程结构与教学资源域（4 张表）
 -- ============================================================================
 
--- 5. 课程章节表（chapters，表 3-9）
+-- 9. 课程章节表（chapters）
 CREATE TABLE IF NOT EXISTS `chapters` (
     `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '章节编号',
     `course_id`  BIGINT UNSIGNED NOT NULL COMMENT '所属课程编号',
@@ -121,7 +185,7 @@ CREATE TABLE IF NOT EXISTS `chapters` (
     CONSTRAINT `fk_chapters_parent` FOREIGN KEY (`parent_id`) REFERENCES `chapters` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程章节表';
 
--- 6. 知识点表（knowledge_points，表 3-10）
+-- 10. 知识点表（knowledge_points）
 CREATE TABLE IF NOT EXISTS `knowledge_points` (
     `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '知识点编号',
     `course_id`   BIGINT UNSIGNED NOT NULL COMMENT '所属课程编号',
@@ -138,7 +202,7 @@ CREATE TABLE IF NOT EXISTS `knowledge_points` (
     CONSTRAINT `fk_knowledge_points_chapter` FOREIGN KEY (`chapter_id`) REFERENCES `chapters` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识点表';
 
--- 7. 教学资源表（course_resources，表 3-11）
+-- 11. 教学资源表（course_resources）
 CREATE TABLE IF NOT EXISTS `course_resources` (
     `id`                 BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '资源编号',
     `course_id`          BIGINT UNSIGNED NOT NULL COMMENT '所属课程编号',
@@ -164,10 +228,10 @@ CREATE TABLE IF NOT EXISTS `course_resources` (
     CONSTRAINT `fk_course_resources_course` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_course_resources_chapter` FOREIGN KEY (`chapter_id`) REFERENCES `chapters` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_course_resources_kp` FOREIGN KEY (`knowledge_point_id`) REFERENCES `knowledge_points` (`id`) ON DELETE SET NULL,
-    CONSTRAINT `fk_course_resources_uploader` FOREIGN KEY (`uploaded_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT
+    CONSTRAINT `fk_course_resources_uploader` FOREIGN KEY (`uploaded_by`) REFERENCES `teachers` (`user_id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='教学资源表';
 
--- 8. 学生资源学习进度表（student_resource_progress，表 3-12）
+-- 12. 学生资源学习进度表（student_resource_progress）
 CREATE TABLE IF NOT EXISTS `student_resource_progress` (
     `id`                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '进度记录编号',
     `student_id`        BIGINT UNSIGNED NOT NULL COMMENT '学生编号',
@@ -182,7 +246,7 @@ CREATE TABLE IF NOT EXISTS `student_resource_progress` (
     KEY `idx_srp_stu_course` (`student_id`, `course_id`, `is_completed`),
     KEY `idx_srp_course` (`course_id`),
     KEY `idx_srp_resource` (`resource_id`),
-    CONSTRAINT `fk_srp_student` FOREIGN KEY (`student_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_srp_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`user_id`) ON DELETE CASCADE,
     CONSTRAINT `fk_srp_course` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_srp_resource` FOREIGN KEY (`resource_id`) REFERENCES `course_resources` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学生资源学习进度表';
@@ -191,7 +255,7 @@ CREATE TABLE IF NOT EXISTS `student_resource_progress` (
 -- 三、作业与智能评阅域（3 张表）
 -- ============================================================================
 
--- 9. 作业布置表（homeworks，表 3-13）
+-- 13. 作业布置表（homeworks）
 CREATE TABLE IF NOT EXISTS `homeworks` (
     `id`                 BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '作业编号',
     `course_id`          BIGINT UNSIGNED NOT NULL COMMENT '所属课程编号',
@@ -215,10 +279,10 @@ CREATE TABLE IF NOT EXISTS `homeworks` (
     CONSTRAINT `fk_homeworks_course` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_homeworks_chapter` FOREIGN KEY (`chapter_id`) REFERENCES `chapters` (`id`) ON DELETE SET NULL,
     CONSTRAINT `fk_homeworks_kp` FOREIGN KEY (`knowledge_point_id`) REFERENCES `knowledge_points` (`id`) ON DELETE SET NULL,
-    CONSTRAINT `fk_homeworks_creator` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT
+    CONSTRAINT `fk_homeworks_creator` FOREIGN KEY (`created_by`) REFERENCES `teachers` (`user_id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='作业布置表';
 
--- 10. 作业提交表（homework_submissions，表 3-14）
+-- 14. 作业提交表（homework_submissions）
 CREATE TABLE IF NOT EXISTS `homework_submissions` (
     `id`              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '提交记录编号',
     `homework_id`     BIGINT UNSIGNED NOT NULL COMMENT '所属作业编号',
@@ -241,11 +305,11 @@ CREATE TABLE IF NOT EXISTS `homework_submissions` (
     KEY `idx_homework_submissions_stu` (`student_id`, `status`),
     KEY `idx_homework_submissions_grader` (`graded_by`),
     CONSTRAINT `fk_homework_submissions_hw` FOREIGN KEY (`homework_id`) REFERENCES `homeworks` (`id`) ON DELETE CASCADE,
-    CONSTRAINT `fk_homework_submissions_stu` FOREIGN KEY (`student_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT,
-    CONSTRAINT `fk_homework_submissions_grader` FOREIGN KEY (`graded_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+    CONSTRAINT `fk_homework_submissions_stu` FOREIGN KEY (`student_id`) REFERENCES `students` (`user_id`) ON DELETE RESTRICT,
+    CONSTRAINT `fk_homework_submissions_grader` FOREIGN KEY (`graded_by`) REFERENCES `teachers` (`user_id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='作业提交表';
 
--- 11. AI智能预评记录表（ai_grading_records，表 3-15）
+-- 15. AI智能预评记录表（ai_grading_records）
 CREATE TABLE IF NOT EXISTS `ai_grading_records` (
     `id`                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '预评记录编号',
     `submission_id`     BIGINT UNSIGNED NOT NULL COMMENT '关联作业提交编号',
@@ -263,14 +327,14 @@ CREATE TABLE IF NOT EXISTS `ai_grading_records` (
     KEY `idx_ai_grading_sub_status` (`submission_id`, `review_status`),
     KEY `idx_ai_grading_reviewer` (`reviewed_by`),
     CONSTRAINT `fk_ai_grading_submission` FOREIGN KEY (`submission_id`) REFERENCES `homework_submissions` (`id`) ON DELETE CASCADE,
-    CONSTRAINT `fk_ai_grading_reviewer` FOREIGN KEY (`reviewed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+    CONSTRAINT `fk_ai_grading_reviewer` FOREIGN KEY (`reviewed_by`) REFERENCES `teachers` (`user_id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='AI智能预评记录表';
 
 -- ============================================================================
 -- 四、在线测验与错题诊断域（6 张表）
 -- ============================================================================
 
--- 12. 测验题库表（question_bank，表 3-16）
+-- 16. 测验题库表（question_bank）
 CREATE TABLE IF NOT EXISTS `question_bank` (
     `id`                 BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '题目编号',
     `course_id`          BIGINT UNSIGNED NOT NULL COMMENT '所属课程编号',
@@ -293,10 +357,10 @@ CREATE TABLE IF NOT EXISTS `question_bank` (
     CONSTRAINT `fk_question_bank_course` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_question_bank_chapter` FOREIGN KEY (`chapter_id`) REFERENCES `chapters` (`id`) ON DELETE RESTRICT,
     CONSTRAINT `fk_question_bank_kp` FOREIGN KEY (`knowledge_point_id`) REFERENCES `knowledge_points` (`id`) ON DELETE RESTRICT,
-    CONSTRAINT `fk_question_bank_creator` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT
+    CONSTRAINT `fk_question_bank_creator` FOREIGN KEY (`created_by`) REFERENCES `teachers` (`user_id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='测验题库表';
 
--- 13. 测验试卷表（quizzes，表 3-17）
+-- 17. 测验试卷表（quizzes）
 CREATE TABLE IF NOT EXISTS `quizzes` (
     `id`               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '试卷编号',
     `course_id`        BIGINT UNSIGNED NOT NULL COMMENT '所属课程编号',
@@ -318,10 +382,10 @@ CREATE TABLE IF NOT EXISTS `quizzes` (
     KEY `idx_quizzes_creator` (`created_by`),
     CONSTRAINT `fk_quizzes_course` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_quizzes_chapter` FOREIGN KEY (`chapter_id`) REFERENCES `chapters` (`id`) ON DELETE SET NULL,
-    CONSTRAINT `fk_quizzes_creator` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT
+    CONSTRAINT `fk_quizzes_creator` FOREIGN KEY (`created_by`) REFERENCES `teachers` (`user_id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='测验试卷表';
 
--- 14. 试卷题目关联表（quiz_questions，表 3-18）
+-- 18. 试卷题目关联表（quiz_questions）
 CREATE TABLE IF NOT EXISTS `quiz_questions` (
     `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '关联记录编号',
     `quiz_id`     BIGINT UNSIGNED NOT NULL COMMENT '试卷编号',
@@ -336,7 +400,7 @@ CREATE TABLE IF NOT EXISTS `quiz_questions` (
     CONSTRAINT `fk_quiz_questions_question` FOREIGN KEY (`question_id`) REFERENCES `question_bank` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='试卷题目关联表';
 
--- 15. 测验作答记录表（quiz_attempts，表 3-19）
+-- 19. 测验作答记录表（quiz_attempts）
 CREATE TABLE IF NOT EXISTS `quiz_attempts` (
     `id`               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '作答记录编号',
     `quiz_id`          BIGINT UNSIGNED NOT NULL COMMENT '试卷编号',
@@ -356,11 +420,11 @@ CREATE TABLE IF NOT EXISTS `quiz_attempts` (
     KEY `idx_quiz_attempts_stu_status` (`student_id`, `status`),
     KEY `idx_quiz_attempts_grader` (`graded_by`),
     CONSTRAINT `fk_quiz_attempts_quiz` FOREIGN KEY (`quiz_id`) REFERENCES `quizzes` (`id`) ON DELETE CASCADE,
-    CONSTRAINT `fk_quiz_attempts_student` FOREIGN KEY (`student_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT,
-    CONSTRAINT `fk_quiz_attempts_grader` FOREIGN KEY (`graded_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+    CONSTRAINT `fk_quiz_attempts_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`user_id`) ON DELETE RESTRICT,
+    CONSTRAINT `fk_quiz_attempts_grader` FOREIGN KEY (`graded_by`) REFERENCES `teachers` (`user_id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='测验作答记录表';
 
--- 16. 测验答题明细表（quiz_answers，表 3-20）
+-- 20. 测验答题明细表（quiz_answers）
 CREATE TABLE IF NOT EXISTS `quiz_answers` (
     `id`                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '答题明细编号',
     `attempt_id`          BIGINT UNSIGNED NOT NULL COMMENT '作答记录编号',
@@ -377,7 +441,7 @@ CREATE TABLE IF NOT EXISTS `quiz_answers` (
     CONSTRAINT `fk_quiz_answers_question` FOREIGN KEY (`question_id`) REFERENCES `question_bank` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='测验答题明细表';
 
--- 17. 学生错题本表（wrong_questions，表 3-21）
+-- 21. 学生错题本表（wrong_questions）
 CREATE TABLE IF NOT EXISTS `wrong_questions` (
     `id`                     BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '错题记录编号',
     `student_id`             BIGINT UNSIGNED NOT NULL COMMENT '学生编号',
@@ -397,7 +461,7 @@ CREATE TABLE IF NOT EXISTS `wrong_questions` (
     KEY `idx_wrong_questions_course` (`course_id`),
     KEY `idx_wrong_questions_kp` (`knowledge_point_id`),
     KEY `idx_wrong_questions_q` (`question_id`),
-    CONSTRAINT `fk_wrong_questions_student` FOREIGN KEY (`student_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_wrong_questions_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`user_id`) ON DELETE CASCADE,
     CONSTRAINT `fk_wrong_questions_course` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_wrong_questions_kp` FOREIGN KEY (`knowledge_point_id`) REFERENCES `knowledge_points` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_wrong_questions_question` FOREIGN KEY (`question_id`) REFERENCES `question_bank` (`id`) ON DELETE CASCADE
@@ -407,12 +471,12 @@ CREATE TABLE IF NOT EXISTS `wrong_questions` (
 -- 五、在线主题讨论域（2 张表）
 -- ============================================================================
 
--- 18. 讨论主题表（discussion_topics，表 3-22）
+-- 22. 讨论主题表（discussion_topics）
 CREATE TABLE IF NOT EXISTS `discussion_topics` (
     `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主题编号',
     `course_id`   BIGINT UNSIGNED NOT NULL COMMENT '所属课程编号',
     `chapter_id`  BIGINT UNSIGNED DEFAULT NULL COMMENT '关联章节编号（全课讨论可NULL）',
-    `author_id`   BIGINT UNSIGNED NOT NULL COMMENT '发帖人编号',
+    `author_id`   BIGINT UNSIGNED NOT NULL COMMENT '发帖人编号（师生均可）',
     `title`       VARCHAR(200) NOT NULL COMMENT '主题标题',
     `content`     MEDIUMTEXT NOT NULL COMMENT '主题正文（Markdown）',
     `is_pinned`   TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否置顶：0普通，1置顶',
@@ -428,12 +492,12 @@ CREATE TABLE IF NOT EXISTS `discussion_topics` (
     CONSTRAINT `fk_discussion_topics_author` FOREIGN KEY (`author_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='讨论主题表';
 
--- 19. 讨论回复表（discussion_replies，表 3-23）
+-- 23. 讨论回复表（discussion_replies）
 CREATE TABLE IF NOT EXISTS `discussion_replies` (
     `id`              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '回复编号',
     `topic_id`        BIGINT UNSIGNED NOT NULL COMMENT '所属主题编号',
     `parent_reply_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '父回复编号（顶层为NULL）',
-    `author_id`       BIGINT UNSIGNED NOT NULL COMMENT '回复人编号',
+    `author_id`       BIGINT UNSIGNED NOT NULL COMMENT '回复人编号（师生均可）',
     `content`         TEXT NOT NULL COMMENT '回复正文',
     `created_at`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updated_at`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
@@ -450,7 +514,7 @@ CREATE TABLE IF NOT EXISTS `discussion_replies` (
 -- 六、学习笔记与 AI 导学域（3 张表）
 -- ============================================================================
 
--- 20. 个人学习笔记表（study_notes，表 3-24）
+-- 24. 个人学习笔记表（study_notes）
 CREATE TABLE IF NOT EXISTS `study_notes` (
     `id`                 BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '笔记编号',
     `student_id`         BIGINT UNSIGNED NOT NULL COMMENT '学生编号',
@@ -467,13 +531,13 @@ CREATE TABLE IF NOT EXISTS `study_notes` (
     KEY `idx_study_notes_course` (`course_id`),
     KEY `idx_study_notes_chapter` (`chapter_id`),
     KEY `idx_study_notes_kp` (`knowledge_point_id`),
-    CONSTRAINT `fk_study_notes_student` FOREIGN KEY (`student_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_study_notes_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`user_id`) ON DELETE CASCADE,
     CONSTRAINT `fk_study_notes_course` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_study_notes_chapter` FOREIGN KEY (`chapter_id`) REFERENCES `chapters` (`id`) ON DELETE SET NULL,
     CONSTRAINT `fk_study_notes_kp` FOREIGN KEY (`knowledge_point_id`) REFERENCES `knowledge_points` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='个人学习笔记表';
 
--- 21. AI导学会话表（ai_chat_sessions，表 3-25）
+-- 25. AI导学会话表（ai_chat_sessions）
 CREATE TABLE IF NOT EXISTS `ai_chat_sessions` (
     `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '会话编号',
     `user_id`      BIGINT UNSIGNED NOT NULL COMMENT '发起用户编号',
@@ -489,7 +553,7 @@ CREATE TABLE IF NOT EXISTS `ai_chat_sessions` (
     CONSTRAINT `fk_ai_sessions_course` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='AI导学会话表';
 
--- 22. AI导学消息记录表（ai_chat_messages，表 3-26）
+-- 26. AI导学消息记录表（ai_chat_messages）
 CREATE TABLE IF NOT EXISTS `ai_chat_messages` (
     `id`             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '消息编号',
     `session_id`     BIGINT UNSIGNED NOT NULL COMMENT '所属会话编号',

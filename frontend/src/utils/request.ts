@@ -6,26 +6,26 @@ const TOKEN_KEY = 'ocms_access_token'
 const USER_KEY = 'ocms_user_info'
 
 export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY)
+  return sessionStorage.getItem(TOKEN_KEY)
 }
 
 export function setStoredToken(token: string | null) {
   if (token) {
-    localStorage.setItem(TOKEN_KEY, token)
+    sessionStorage.setItem(TOKEN_KEY, token)
   } else {
-    localStorage.removeItem(TOKEN_KEY)
+    sessionStorage.removeItem(TOKEN_KEY)
   }
 }
 
 export function getStoredUserRaw(): string | null {
-  return localStorage.getItem(USER_KEY)
+  return sessionStorage.getItem(USER_KEY)
 }
 
 export function setStoredUserRaw(raw: string | null) {
   if (raw) {
-    localStorage.setItem(USER_KEY, raw)
+    sessionStorage.setItem(USER_KEY, raw)
   } else {
-    localStorage.removeItem(USER_KEY)
+    sessionStorage.removeItem(USER_KEY)
   }
 }
 

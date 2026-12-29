@@ -33,12 +33,14 @@ class TeacherCourseStats(BaseModel):
     student_count: int
     resource_count: int
     pending_grading_count: int
+    pending_enrollment_count: int = 0
 
 
 class TeacherOverviewResponse(BaseModel):
     course_count: int
     total_students: int
     pending_grading_count: int
+    pending_enrollment_count: int = 0
     resource_count: int
     courses: list[TeacherCourseStats] = Field(default_factory=list)
 

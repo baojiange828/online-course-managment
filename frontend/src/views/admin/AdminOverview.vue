@@ -3,7 +3,7 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">平台运行总览</h1>
-        <p class="page-subtitle">实时聚合全平台师生规模、课程建设与待审核选课动态</p>
+        <p class="page-subtitle">实时聚合全平台师生规模、课程建设与教务分班授权动态</p>
       </div>
       <div class="header-actions">
         <el-button plain @click="loadOverview">
@@ -16,6 +16,19 @@
         </el-button>
       </div>
     </div>
+
+    <el-alert
+      v-if="loadError"
+      :title="loadError"
+      type="error"
+      show-icon
+      :closable="false"
+      style="margin-bottom: 16px"
+    >
+      <template #default>
+        <el-button link type="primary" @click="loadOverview">点击重试</el-button>
+      </template>
+    </el-alert>
 
     <!-- 6 KPI Cards -->
     <div class="kpi-grid-6">
@@ -79,17 +92,12 @@
         @click="router.push('/admin/courses/permissions')"
       >
         <div>
-          <div class="kpi-label">待审选课申请</div>
-          <div
-            class="kpi-value"
-            :style="{ color: (overview?.pending_enrollment_count ?? 0) > 0 ? '#d97706' : '#1b365d' }"
-          >
-            {{ overview?.pending_enrollment_count ?? 0 }}
-          </div>
-          <div class="kpi-sub">点击前往审批处理</div>
+          <div class="kpi-label">课程权限配置</div>
+          <div class="kpi-value">{{ overview?.course_count ?? 0 }}</div>
+          <div class="kpi-sub">分配教师权限与按班批量注册</div>
         </div>
         <div class="kpi-icon" style="background: #fffbeb; color: #d97706">
-          <el-icon><BellFilled /></el-icon>
+          <el-icon><Key /></el-icon>
         </div>
       </div>
     </div>
@@ -132,21 +140,11 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="选课人数" width="145">
+          <el-table-column label="选课人数" width="120">
             <template #default="{ row }">
-              <div class="tag-wrap">
-                <el-tag size="small" type="success" effect="light">
-                  在修 {{ row.enrolled_count ?? 0 }}
-                </el-tag>
-                <el-tag
-                  v-if="(row.pending_count ?? 0) > 0"
-                  size="small"
-                  type="warning"
-                  effect="light"
-                >
-                  待审 {{ row.pending_count }}
-                </el-tag>
-              </div>
+              <el-tag size="small" type="success" effect="light">
+                在修 {{ row.enrolled_count ?? 0 }}
+              </el-tag>
             </template>
           </el-table-column>
           <el-table-column label="状态" width="95">
@@ -206,8 +204,8 @@
               <el-icon :size="20"><Finished /></el-icon>
             </div>
             <div class="quick-item-body">
-              <div class="quick-item-title">按班级批量注册与选课审批</div>
-              <div class="quick-item-desc">一键批量导入教学班学生，审批学生在线选课申请</div>
+              <div class="quick-item-title">按班级批量注册授权</div>
+              <div class="quick-item-desc">一键按预置教学班批量导入学生课程学习权限</div>
             </div>
             <el-icon class="quick-arrow"><ArrowRight /></el-icon>
           </div>
@@ -225,6 +223,7 @@ import type { AdminOverviewData } from '@/types'
 
 const router = useRouter()
 const loading = ref(false)
+const loadError = ref('')
 const overview = ref<AdminOverviewData | null>(null)
 
 function formatCourseStatus(status?: string) {
@@ -236,8 +235,11 @@ function formatCourseStatus(status?: string) {
 
 async function loadOverview() {
   loading.value = true
+  loadError.value = ''
   try {
     overview.value = await getAdminOverviewApi()
+  } catch (err) {
+    loadError.value = err instanceof Error ? err.message : '加载平台总览数据失败，请重试'
   } finally {
     loading.value = false
   }

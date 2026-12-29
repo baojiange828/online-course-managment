@@ -67,7 +67,9 @@ class Question(Base):
         nullable=False,
         default="medium",
     )
-    created_by: Mapped[int] = mapped_column(BigIntType, ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[int] = mapped_column(
+        BigIntType, ForeignKey("teachers.user_id"), nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=utc_or_local_now, server_default=func.now()
     )
@@ -109,7 +111,9 @@ class Quiz(Base):
         nullable=False,
         default="draft",
     )
-    created_by: Mapped[int] = mapped_column(BigIntType, ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[int] = mapped_column(
+        BigIntType, ForeignKey("teachers.user_id"), nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=utc_or_local_now, server_default=func.now()
     )
@@ -155,7 +159,7 @@ class QuizAttempt(Base):
         BigIntType, ForeignKey("quizzes.id", ondelete="CASCADE"), nullable=False
     )
     student_id: Mapped[int] = mapped_column(
-        BigIntType, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        BigIntType, ForeignKey("students.user_id", ondelete="RESTRICT"), nullable=False
     )
     attempt_no: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     status: Mapped[str] = mapped_column(
@@ -184,7 +188,7 @@ class QuizAttempt(Base):
     )
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     graded_by: Mapped[int | None] = mapped_column(
-        BigIntType, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+        BigIntType, ForeignKey("teachers.user_id", ondelete="SET NULL"), nullable=True
     )
     graded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
@@ -232,7 +236,7 @@ class WrongQuestion(Base):
 
     id: Mapped[int] = mapped_column(BigIntType, primary_key=True, autoincrement=True)
     student_id: Mapped[int] = mapped_column(
-        BigIntType, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        BigIntType, ForeignKey("students.user_id", ondelete="RESTRICT"), nullable=False
     )
     course_id: Mapped[int] = mapped_column(
         BigIntType, ForeignKey("courses.id", ondelete="CASCADE"), nullable=False

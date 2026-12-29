@@ -11,7 +11,7 @@ from tests.conftest import auth_headers
 
 
 def _setup_course_and_auth(client: TestClient, seeded_users: dict[str, User]) -> int:
-    admin_h = auth_headers(client, "admin", "Admin@123")
+    admin_h = auth_headers(client, "10000001", "Admin@123")
     c_resp = client.post(
         "/api/v1/admin/courses",
         headers=admin_h,
@@ -42,10 +42,10 @@ def test_course_boundary_chapters_kps_resources_range_and_progress(
     client: TestClient, seeded_users: dict[str, User]
 ):
     course_id = _setup_course_and_auth(client, seeded_users)
-    tch1_h = auth_headers(client, "teacher1", "Teacher@123")
-    tch2_h = auth_headers(client, "teacher2", "Teacher@123")
-    stu1_h = auth_headers(client, "student1", "Student@123")
-    stu3_h = auth_headers(client, "student3", "Student@123")
+    tch1_h = auth_headers(client, "20260001", "Teacher@123")
+    tch2_h = auth_headers(client, "20260002", "Teacher@123")
+    stu1_h = auth_headers(client, "220101", "Student@123")
+    stu3_h = auth_headers(client, "220103", "Student@123")
 
     # Boundary: unassigned teacher2 & unenrolled student3 get 40301
     assert client.get(f"/api/v1/courses/{course_id}", headers=tch2_h).json()["code"] == 40301
@@ -271,7 +271,7 @@ def test_path_traversal_protection_and_size_limit(
 
     monkeypatch.setattr(fs_mod, "MAX_DOCUMENT_SIZE", 10)
     course_id = _setup_course_and_auth(client, seeded_users)
-    tch1_h = auth_headers(client, "teacher1", "Teacher@123")
+    tch1_h = auth_headers(client, "20260001", "Teacher@123")
     big_resp = client.post(
         f"/api/v1/courses/{course_id}/resources",
         headers=tch1_h,

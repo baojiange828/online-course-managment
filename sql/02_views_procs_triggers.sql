@@ -1,5 +1,5 @@
 -- ============================================================================
--- 《在线课程管理系统设计与实现》视图、存储过程与触发器脚本
+-- 《在线课程管理系统设计与实现》视图、存储过程与触发器脚本（26 表 3NF 重构版）
 -- 文件: 02_views_procs_triggers.sql
 -- 目标数据库: MySQL 8.0+ (online_course_mgmt)
 -- 包含: 4 个视图、3 个存储过程、3 个核心触发器 + 2 个配套镜像触发器（共 5 个触发器）
@@ -13,7 +13,7 @@ USE `online_course_mgmt`;
 -- 一、核心业务视图（4 个）
 -- ============================================================================
 
--- 1. 学生待提交作业总览视图（v_pending_homeworks，表 3-28）
+-- 1. 学生待提交作业总览视图（v_pending_homeworks）
 CREATE OR REPLACE VIEW `v_pending_homeworks` AS
 SELECT
     ce.student_id AS student_id,
@@ -34,13 +34,15 @@ LEFT JOIN homework_submissions hs
 WHERE ce.status = 'enrolled'
   AND hs.id IS NULL;
 
--- 2. 学生课程成绩明细视图（v_student_course_scores，表 3-29）
+-- 2. 学生课程成绩明细视图（v_student_course_scores，关联 students -> classes -> majors）
 CREATE OR REPLACE VIEW `v_student_course_scores` AS
 SELECT
     ce.student_id AS student_id,
-    u.user_code AS user_code,
+    s.student_no AS user_code,
     u.real_name AS real_name,
-    u.class_name AS class_name,
+    m.name AS major,
+    cls.id AS class_id,
+    cls.name AS class_name,
     c.id AS course_id,
     c.title AS course_title,
     COALESCE(hw.published_homework_count, 0) AS published_homework_count,
@@ -49,8 +51,14 @@ SELECT
     qz.avg_quiz_score AS avg_quiz_score,
     ce.final_score AS final_score
 FROM course_enrollments ce
+INNER JOIN students s
+    ON s.user_id = ce.student_id
 INNER JOIN users u
-    ON u.id = ce.student_id
+    ON u.id = s.user_id
+INNER JOIN classes cls
+    ON cls.id = s.class_id
+INNER JOIN majors m
+    ON m.id = cls.major_id
 INNER JOIN courses c
     ON c.id = ce.course_id
 LEFT JOIN (
@@ -85,13 +93,15 @@ LEFT JOIN (
 ) qz ON qz.course_id = ce.course_id AND qz.student_id = ce.student_id
 WHERE ce.status = 'enrolled';
 
--- 3. 教师班级成绩统计视图（v_class_course_score_stats，表 3-30）
+-- 3. 教师班级成绩统计视图（v_class_course_score_stats，关联 students -> classes -> majors）
 CREATE OR REPLACE VIEW `v_class_course_score_stats` AS
 SELECT
     c.id AS course_id,
     c.title AS course_title,
-    u.major AS major,
-    u.class_name AS class_name,
+    m.id AS major_id,
+    m.name AS major,
+    cls.id AS class_id,
+    cls.name AS class_name,
     COUNT(ce.student_id) AS student_count,
     COUNT(ce.final_score) AS graded_count,
     ROUND(AVG(ce.final_score), 2) AS avg_score,
@@ -108,14 +118,18 @@ SELECT
         2
     ) AS excellent_rate
 FROM course_enrollments ce
-INNER JOIN users u
-    ON u.id = ce.student_id AND u.role = 'student'
+INNER JOIN students s
+    ON s.user_id = ce.student_id
+INNER JOIN classes cls
+    ON cls.id = s.class_id
+INNER JOIN majors m
+    ON m.id = cls.major_id
 INNER JOIN courses c
     ON c.id = ce.course_id
 WHERE ce.status = 'enrolled'
-GROUP BY c.id, c.title, u.major, u.class_name;
+GROUP BY c.id, c.title, m.id, m.name, cls.id, cls.name;
 
--- 4. 学生薄弱知识点统计视图（v_student_weak_knowledge_points，表 3-31）
+-- 4. 学生薄弱知识点统计视图（v_student_weak_knowledge_points）
 -- 双源融合：测验错题（wrong_questions.is_mastered=0）+ 已发布低分作业（得分率 < 70%）
 CREATE OR REPLACE VIEW `v_student_weak_knowledge_points` AS
 SELECT
@@ -174,7 +188,7 @@ GROUP BY
     kp.name;
 
 -- ============================================================================
--- 二、核心存储过程（3 个，表 3-32）
+-- 二、核心存储过程（3 个）
 -- ============================================================================
 
 DROP PROCEDURE IF EXISTS `sp_batch_enroll_students`;
@@ -183,10 +197,10 @@ DROP PROCEDURE IF EXISTS `sp_recalc_quiz_attempt_score`;
 
 DELIMITER //
 
--- 1. 按班级批量选课授权存储过程（sp_batch_enroll_students）
+-- 1. 按班级 ID 批量选课授权存储过程（sp_batch_enroll_students）
 CREATE PROCEDURE `sp_batch_enroll_students`(
     IN p_course_id BIGINT UNSIGNED,
-    IN p_class_name VARCHAR(50),
+    IN p_class_id BIGINT UNSIGNED,
     IN p_operator_id BIGINT UNSIGNED,
     OUT p_enrolled_count INT
 )
@@ -203,11 +217,11 @@ BEGIN
         course_id, student_id, status, enrolled_at, approved_by, approved_at, updated_at
     )
     SELECT
-        p_course_id, u.id, 'enrolled', NOW(), p_operator_id, NOW(), NOW()
-    FROM users u
-    WHERE u.role = 'student'
-      AND u.is_active = 1
-      AND u.class_name = p_class_name
+        p_course_id, s.user_id, 'enrolled', NOW(), p_operator_id, NOW(), NOW()
+    FROM students s
+    INNER JOIN users u ON u.id = s.user_id
+    WHERE u.is_active = 1
+      AND s.class_id = p_class_id
     ON DUPLICATE KEY UPDATE
         status = 'enrolled',
         approved_by = p_operator_id,
@@ -216,10 +230,10 @@ BEGIN
 
     SELECT COUNT(*) INTO p_enrolled_count
     FROM course_enrollments ce
-    INNER JOIN users u ON u.id = ce.student_id
+    INNER JOIN students s ON s.user_id = ce.student_id
     WHERE ce.course_id = p_course_id
       AND ce.status = 'enrolled'
-      AND u.class_name = p_class_name;
+      AND s.class_id = p_class_id;
 
     COMMIT;
 END //
@@ -364,7 +378,7 @@ END //
 DELIMITER ;
 
 -- ============================================================================
--- 三、核心触发器与配套镜像触发器（3 核心 + 2 镜像 = 5 个，表 3-33）
+-- 三、核心触发器与配套镜像触发器（3 核心 + 2 镜像 = 5 个）
 -- ============================================================================
 
 DROP TRIGGER IF EXISTS `trg_quiz_answers_after_insert`;

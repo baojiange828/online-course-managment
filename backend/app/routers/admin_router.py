@@ -9,7 +9,6 @@ from app.schemas.course import (
     CourseCreate,
     CourseTeachersUpdateRequest,
     CourseUpdate,
-    EnrollmentReviewRequest,
 )
 from app.schemas.user import UserCreate, UserUpdate
 from app.services.course_service import CourseService
@@ -22,7 +21,9 @@ router = APIRouter(prefix="/admin", tags=["管理员教务管理"])
 @router.get("/users")
 def list_users(
     role: str | None = Query(default=None),
+    major_id: int | None = Query(default=None),
     major: str | None = Query(default=None),
+    class_id: int | None = Query(default=None),
     class_name: str | None = Query(default=None),
     keyword: str | None = Query(default=None),
     is_active: bool | None = Query(default=None),
@@ -35,7 +36,9 @@ def list_users(
         UserService.list_users(
             db,
             role=role,
+            major_id=major_id,
             major=major,
+            class_id=class_id,
             class_name=class_name,
             keyword=keyword,
             is_active=is_active,
@@ -131,6 +134,7 @@ def update_course_teachers(
 def list_course_enrollments(
     course_id: int,
     status: str | None = Query(default=None),
+    class_id: int | None = Query(default=None),
     class_name: str | None = Query(default=None),
     keyword: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
@@ -143,6 +147,7 @@ def list_course_enrollments(
             db,
             course_id,
             status=status,
+            class_id=class_id,
             class_name=class_name,
             keyword=keyword,
             page=page,
@@ -159,13 +164,3 @@ def batch_enroll_students(
     db: Session = Depends(get_db),
 ):
     return ok(CourseService.batch_enroll_students(db, current_user, course_id, req))
-
-
-@router.put("/enrollments/{enrollment_id}")
-def review_enrollment(
-    enrollment_id: int,
-    req: EnrollmentReviewRequest,
-    current_user: User = Depends(require_roles("admin")),
-    db: Session = Depends(get_db),
-):
-    return ok(CourseService.review_enrollment(db, current_user, enrollment_id, req))

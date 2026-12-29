@@ -9,11 +9,64 @@ from app.routers import (
     admin_router,
     auth_router,
     course_router,
+    dict_router,
     overview_router,
     recommend_router,
     resource_router,
 )
 from app.schemas.common import ok
+
+FIELD_LABELS: dict[str, str] = {
+    "user_code": "学号/工号",
+    "username": "用户名",
+    "password": "密码",
+    "old_password": "原密码",
+    "new_password": "新密码",
+    "real_name": "真实姓名",
+    "role": "角色",
+    "major_id": "所属专业",
+    "class_id": "所属班级",
+    "title": "标题/职称",
+    "department": "所属院系",
+    "email": "电子邮箱",
+    "phone": "手机号码",
+    "course_code": "课程代码",
+    "credit": "学分",
+    "total_hours": "总学时",
+    "status": "状态",
+    "week_no": "授课周次",
+    "name": "名称",
+}
+
+
+def _format_validation_error(err: dict) -> str:
+    raw_msg = str(err.get("msg", ""))
+    err_type = str(err.get("type", ""))
+    loc_parts = [str(x) for x in err.get("loc", []) if x not in ("body", "__root__")]
+    field_key = loc_parts[-1] if loc_parts else ""
+    label = FIELD_LABELS.get(field_key, field_key or "参数")
+
+    if raw_msg.startswith("Value error, "):
+        return raw_msg[len("Value error, ") :].strip()
+    if "value is not a valid email address" in raw_msg or err_type == "value_error":
+        if field_key == "email":
+            return "请输入有效的电子邮箱格式"
+        return raw_msg.replace("Value error, ", "").strip() or f"{label}格式不正确"
+    if err_type == "missing":
+        return f"请填写{label}"
+    if err_type == "string_too_short":
+        min_len = err.get("ctx", {}).get("min_length")
+        return f"{label}长度不能少于 {min_len} 个字符" if min_len else f"{label}长度过短"
+    if err_type == "string_too_long":
+        max_len = err.get("ctx", {}).get("max_length")
+        return f"{label}长度不能超过 {max_len} 个字符" if max_len else f"{label}长度过长"
+    if err_type == "string_pattern_mismatch":
+        return f"{label}格式不符合要求，请检查后重新输入"
+    if err_type in ("int_parsing", "int_type", "float_parsing"):
+        return f"{label}必须为有效的数字"
+    if err_type == "literal_error":
+        return f"{label}选项不合法，请重新选择"
+    return f"{label}格式不正确，请检查输入"
 
 
 def create_app() -> FastAPI:
@@ -50,12 +103,7 @@ def create_app() -> FastAPI:
         _: Request, exc: RequestValidationError
     ) -> JSONResponse:
         errors = exc.errors()
-        if errors:
-            first = errors[0]
-            loc = ".".join(str(x) for x in first.get("loc", []) if x != "body")
-            msg = f"参数校验失败: {loc} - {first.get('msg', '')}".strip(" -")
-        else:
-            msg = "参数校验失败"
+        msg = _format_validation_error(errors[0]) if errors else "参数校验失败，请检查输入"
         return JSONResponse(
             status_code=400,
             content={"code": ErrorCode.PARAM_INVALID, "message": msg, "data": None},
@@ -95,6 +143,7 @@ def create_app() -> FastAPI:
         )
 
     prefix = settings.API_V1_PREFIX
+    app.include_router(dict_router.router, prefix=prefix)
     app.include_router(auth_router.router, prefix=prefix)
     app.include_router(overview_router.router, prefix=prefix)
     app.include_router(admin_router.router, prefix=prefix)

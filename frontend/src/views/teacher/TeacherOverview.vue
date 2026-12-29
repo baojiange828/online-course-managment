@@ -43,17 +43,17 @@
 
       <div class="kpi-card">
         <div>
-          <div class="kpi-label">待批改 / 待复核作业</div>
+          <div class="kpi-label">待审批选课申请</div>
           <div
             class="kpi-value"
-            :style="{ color: (overview?.pending_grading_count ?? 0) > 0 ? '#d97706' : '#1b365d' }"
+            :style="{ color: (overview?.pending_enrollment_count ?? 0) > 0 ? '#d97706' : '#1b365d' }"
           >
-            {{ overview?.pending_grading_count ?? 0 }}
+            {{ overview?.pending_enrollment_count ?? 0 }}
           </div>
-          <div class="kpi-sub">V2/V3 作业评阅实时联动</div>
+          <div class="kpi-sub">学生自主选课待任课教师审批</div>
         </div>
         <div class="kpi-icon" style="background: #fffbeb; color: #d97706">
-          <el-icon><EditPen /></el-icon>
+          <el-icon><BellFilled /></el-icon>
         </div>
       </div>
 
@@ -88,14 +88,26 @@
         >
           <div class="course-card-top">
             <span class="course-code-tag">{{ course.course_code }}</span>
-            <el-tag
-              v-if="course.pending_grading_count > 0"
-              type="warning"
-              size="small"
-              effect="light"
-            >
-              待评阅 {{ course.pending_grading_count }}
-            </el-tag>
+            <div style="display: flex; gap: 6px; align-items: center">
+              <el-tag
+                v-if="(course.pending_enrollment_count || 0) > 0"
+                type="danger"
+                size="small"
+                effect="light"
+                style="cursor: pointer"
+                @click.stop="router.push(`/teacher/courses/${course.id}/enrollments`)"
+              >
+                待审选课 {{ course.pending_enrollment_count }}
+              </el-tag>
+              <el-tag
+                v-if="course.pending_grading_count > 0"
+                type="warning"
+                size="small"
+                effect="light"
+              >
+                待评阅 {{ course.pending_grading_count }}
+              </el-tag>
+            </div>
           </div>
 
           <div class="course-card-title">{{ course.title }}</div>
@@ -137,6 +149,8 @@ async function loadOverview() {
   loading.value = true
   try {
     overview.value = await getTeacherOverviewApi()
+  } catch {
+    // Error toast handled by interceptor
   } finally {
     loading.value = false
   }

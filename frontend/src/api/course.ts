@@ -1,5 +1,13 @@
 import { request } from '@/utils/request'
-import type { ChapterNode, CourseInfo, DifficultyLevel, KnowledgePoint } from '@/types'
+import type {
+  ChapterNode,
+  CourseEnrollmentItem,
+  CourseInfo,
+  DifficultyLevel,
+  EnrollmentStatus,
+  KnowledgePoint,
+  PaginatedData
+} from '@/types'
 
 export async function listMyCoursesApi(): Promise<CourseInfo[]> {
   const res = await request<CourseInfo[] | { items: CourseInfo[] }>({
@@ -21,6 +29,35 @@ export function requestEnrollCourseApi(courseId: number) {
   return request<unknown>({
     url: `/courses/${courseId}/enroll-request`,
     method: 'POST'
+  })
+}
+
+export function listTeacherCourseEnrollmentsApi(
+  courseId: number,
+  params: { status?: EnrollmentStatus | ''; keyword?: string; page?: number; page_size?: number } = {}
+) {
+  const cleanParams: Record<string, unknown> = {}
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') {
+      cleanParams[k] = v
+    }
+  })
+  return request<PaginatedData<CourseEnrollmentItem>>({
+    url: `/courses/${courseId}/enrollments`,
+    method: 'GET',
+    params: cleanParams
+  })
+}
+
+export function reviewCourseEnrollmentApi(
+  courseId: number,
+  enrollmentId: number,
+  status: 'enrolled' | 'rejected'
+) {
+  return request<CourseEnrollmentItem>({
+    url: `/courses/${courseId}/enrollments/${enrollmentId}`,
+    method: 'PUT',
+    data: { status }
   })
 }
 

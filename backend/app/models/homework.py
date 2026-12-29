@@ -49,7 +49,9 @@ class Homework(Base):
     )
     allow_attachment: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     deadline_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
-    created_by: Mapped[int] = mapped_column(BigIntType, ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[int] = mapped_column(
+        BigIntType, ForeignKey("teachers.user_id"), nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=utc_or_local_now, server_default=func.now()
     )
@@ -76,7 +78,7 @@ class HomeworkSubmission(Base):
         BigIntType, ForeignKey("homeworks.id", ondelete="CASCADE"), nullable=False
     )
     student_id: Mapped[int] = mapped_column(
-        BigIntType, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        BigIntType, ForeignKey("students.user_id", ondelete="RESTRICT"), nullable=False
     )
     content_text: Mapped[str | None] = mapped_column(MediumTextType, nullable=True)
     attachment_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -98,7 +100,7 @@ class HomeworkSubmission(Base):
     final_score: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     teacher_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     graded_by: Mapped[int | None] = mapped_column(
-        BigIntType, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+        BigIntType, ForeignKey("teachers.user_id", ondelete="SET NULL"), nullable=True
     )
     submit_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     submitted_at: Mapped[datetime] = mapped_column(
@@ -143,7 +145,7 @@ class AiGradingRecord(Base):
         default="pending_review",
     )
     reviewed_by: Mapped[int | None] = mapped_column(
-        BigIntType, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+        BigIntType, ForeignKey("teachers.user_id", ondelete="SET NULL"), nullable=True
     )
     reviewed_score: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     review_note: Mapped[str | None] = mapped_column(Text, nullable=True)

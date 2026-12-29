@@ -16,11 +16,24 @@ from app.models.quiz import (
     QuizQuestion,
     WrongQuestion,
 )
-from app.models.user import Course, CourseEnrollment, CourseTeacher, User
+from app.models.user import (
+    Classroom,
+    Course,
+    CourseEnrollment,
+    CourseTeacher,
+    Major,
+    Student,
+    Teacher,
+    User,
+)
 
 __all__ = [
     "Base",
+    "Major",
+    "Classroom",
     "User",
+    "Student",
+    "Teacher",
     "Course",
     "CourseTeacher",
     "CourseEnrollment",

@@ -10,7 +10,9 @@ import type {
 
 export interface UserQueryParams {
   role?: UserRole | ''
+  major_id?: number | null
   major?: string
+  class_id?: number | null
   class_name?: string
   keyword?: string
   is_active?: boolean
@@ -19,24 +21,29 @@ export interface UserQueryParams {
 }
 
 export interface CreateUserPayload {
+  user_code: string
   username: string
   password: string
   real_name: string
   role: UserRole
-  user_code: string
-  major?: string | null
-  class_name?: string | null
+  major_id?: number | null
+  class_id?: number | null
+  title?: string | null
+  department?: string | null
   email?: string | null
   phone?: string | null
   is_active?: boolean
 }
 
 export interface UpdateUserPayload {
+  username?: string
   real_name?: string
   role?: UserRole
   user_code?: string
-  major?: string | null
-  class_name?: string | null
+  major_id?: number | null
+  class_id?: number | null
+  title?: string | null
+  department?: string | null
   email?: string | null
   phone?: string | null
   is_active?: boolean
@@ -167,19 +174,11 @@ export function listCourseEnrollmentsApi(
 
 export function batchEnrollCourseApi(
   courseId: number,
-  payload: { mode: 'by_class' | 'by_students'; class_name?: string; student_ids?: number[] }
+  payload: { mode: 'by_class' | 'by_students'; class_id?: number; class_name?: string; student_ids?: number[] }
 ) {
   return request<{ affected_count?: number; enrolled_count?: number } | unknown>({
     url: `/admin/courses/${courseId}/enrollments`,
     method: 'POST',
     data: payload
-  })
-}
-
-export function reviewEnrollmentApi(enrollmentId: number, status: 'enrolled' | 'rejected') {
-  return request<CourseEnrollmentItem>({
-    url: `/admin/enrollments/${enrollmentId}`,
-    method: 'PUT',
-    data: { status }
   })
 }

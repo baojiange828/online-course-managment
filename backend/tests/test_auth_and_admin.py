@@ -1,12 +1,12 @@
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import Base, User
+from app.models import Base, Classroom, Major, User
 from tests.conftest import auth_headers
 
 
-def test_health_and_all_22_tables_registered(client: TestClient):
-    assert len(Base.metadata.tables) == 22
+def test_health_and_all_26_tables_registered(client: TestClient):
+    assert len(Base.metadata.tables) == 26
     resp = client.get("/api/v1/health")
     assert resp.status_code == 200
     body = resp.json()
@@ -14,126 +14,255 @@ def test_health_and_all_22_tables_registered(client: TestClient):
     assert body["data"]["status"] == "ok"
 
 
-def test_auth_login_register_me_and_password(client: TestClient):
+def test_public_dict_majors_tree_and_classes(client: TestClient, seeded_dict: dict[str, object]):
+    m_cs: Major = seeded_dict["m_cs"]  # type: ignore[assignment]
+    resp = client.get("/api/v1/dict/majors-tree")
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+    assert len(data["tree"]) >= 2
+    assert len(data["majors"]) == 4
+    assert len(data["classes"]) == 5
+
+    cls_resp = client.get(f"/api/v1/dict/classes?major_id={m_cs.id}")
+    assert cls_resp.status_code == 200
+    cls_items = cls_resp.json()["data"]["items"]
+    assert len(cls_items) == 1
+    assert cls_items[0]["name"] == "计科2201"
+
+
+def test_auth_login_dual_role_register_duplicate_username_and_friendly_errors(
+    client: TestClient, seeded_dict: dict[str, object]
+):
+    m_ds: Major = seeded_dict["m_ds"]  # type: ignore[assignment]
+    m_cs: Major = seeded_dict["m_cs"]  # type: ignore[assignment]
+    c_ds2401: Classroom = seeded_dict["c_ds2401"]  # type: ignore[assignment]
+
     # Invalid credentials -> 40101
     bad = client.post(
         "/api/v1/auth/login",
-        json={"username": "admin", "password": "wrong"},
+        json={"user_code": "10000001", "password": "wrong"},
     )
     assert bad.status_code == 401
     assert bad.json()["code"] == 40101
 
-    # Register new student
-    reg = client.post(
+    # Invalid username characters -> friendly Chinese error without raw regex
+    bad_uname = client.post(
         "/api/v1/auth/register",
         json={
-            "username": "new_stu_01",
+            "role": "student",
+            "user_code": "240101",
+            "username": "bad@name!",
+            "password": "Password@123",
+            "real_name": "测试甲",
+            "major_id": m_ds.id,
+            "class_id": c_ds2401.id,
+        },
+    )
+    assert bad_uname.status_code == 400
+    assert bad_uname.json()["code"] == 40001
+    assert "用户名仅支持中英文、数字和下划线" in bad_uname.json()["message"]
+    assert "^[" not in bad_uname.json()["message"]
+
+    # Student code must be 6 digits (no letters, not 8 digits)
+    bad_stu_code = client.post(
+        "/api/v1/auth/register",
+        json={
+            "role": "student",
+            "user_code": "24010A",
+            "username": "同学甲",
+            "password": "Password@123",
+            "real_name": "测试甲",
+            "major_id": m_ds.id,
+            "class_id": c_ds2401.id,
+        },
+    )
+    assert bad_stu_code.status_code == 400
+    assert "6 位纯数字" in bad_stu_code.json()["message"]
+
+    # Mismatched major_id and class_id -> 40001
+    mismatch = client.post(
+        "/api/v1/auth/register",
+        json={
+            "role": "student",
+            "user_code": "240101",
+            "username": "重名同学",
             "password": "Password@123",
             "real_name": "新生甲",
-            "user_code": "20249999",
-            "major": "数据科学",
-            "class_name": "数科2401",
+            "major_id": m_cs.id,
+            "class_id": c_ds2401.id,
+        },
+    )
+    assert mismatch.status_code == 400
+    assert "不属于当前选定的专业" in mismatch.json()["message"]
+
+    # Register student 1
+    reg1 = client.post(
+        "/api/v1/auth/register",
+        json={
+            "role": "student",
+            "user_code": "240101",
+            "username": "重名同学",
+            "password": "Password@123",
+            "real_name": "新生甲",
+            "major_id": m_ds.id,
+            "class_id": c_ds2401.id,
             "email": "new_stu@example.com",
         },
     )
-    assert reg.status_code == 200
-    assert reg.json()["data"]["role"] == "student"
+    assert reg1.status_code == 200
+    assert reg1.json()["data"]["role"] == "student"
+    assert reg1.json()["data"]["class_name"] == "数科2401"
+    assert reg1.json()["data"]["major"] == "数据科学与大数据技术"
 
-    # Duplicate username -> 40001
-    dup = client.post(
+    # Register student 2 with SAME username (allowed!) and different 6-digit student_no
+    reg2 = client.post(
         "/api/v1/auth/register",
         json={
-            "username": "new_stu_01",
+            "role": "student",
+            "user_code": "240102",
+            "username": "重名同学",
             "password": "Password@123",
             "real_name": "新生乙",
-            "user_code": "20249998",
-            "major": "数据科学",
-            "class_name": "数科2401",
+            "major_id": m_ds.id,
+            "class_id": c_ds2401.id,
         },
     )
-    assert dup.status_code == 400
-    assert dup.json()["code"] == 40001
+    assert reg2.status_code == 200
+    assert reg2.json()["data"]["username"] == "重名同学"
 
-    # Login and /auth/me
-    headers = auth_headers(client, "new_stu_01", "Password@123")
-    me = client.get("/api/v1/auth/me", headers=headers)
+    # Duplicate student_no -> 40001
+    dup_code = client.post(
+        "/api/v1/auth/register",
+        json={
+            "role": "student",
+            "user_code": "240101",
+            "username": "另一个名字",
+            "password": "Password@123",
+            "real_name": "新生丙",
+            "major_id": m_ds.id,
+            "class_id": c_ds2401.id,
+        },
+    )
+    assert dup_code.status_code == 400
+    assert dup_code.json()["code"] == 40001
+
+    # Teacher self-registration: 6 digits rejected, 8 digits accepted
+    bad_tch = client.post(
+        "/api/v1/auth/register",
+        json={
+            "role": "teacher",
+            "user_code": "240199",
+            "username": "陈老师",
+            "password": "Password@123",
+            "real_name": "陈建国",
+        },
+    )
+    assert bad_tch.status_code == 400
+    assert "8 位纯数字" in bad_tch.json()["message"]
+
+    reg_tch = client.post(
+        "/api/v1/auth/register",
+        json={
+            "role": "teacher",
+            "user_code": "20260099",
+            "username": "重名同学",
+            "password": "Password@123",
+            "real_name": "陈建国",
+            "major_id": m_cs.id,
+            "title": "副教授",
+            "department": "计算机学院",
+        },
+    )
+    assert reg_tch.status_code == 200
+    assert reg_tch.json()["data"]["role"] == "teacher"
+    assert reg_tch.json()["data"]["major"] == "计算机科学与技术"
+    assert reg_tch.json()["data"]["title"] == "副教授"
+
+    # Teacher logs in via 8-digit teacher_no and accesses teacher overview
+    tch_h = auth_headers(client, "20260099", "Password@123")
+    assert client.get("/api/v1/teacher/overview", headers=tch_h).status_code == 200
+
+    # Student logs in via 6-digit student_no and changes password
+    stu_h = auth_headers(client, "240101", "Password@123")
+    me = client.get("/api/v1/auth/me", headers=stu_h)
     assert me.status_code == 200
-    assert me.json()["data"]["username"] == "new_stu_01"
+    assert me.json()["data"]["user_code"] == "240101"
+    assert me.json()["data"]["class_id"] == c_ds2401.id
 
-    # Change password with wrong old password -> 40001
     bad_pw = client.put(
         "/api/v1/auth/password",
-        headers=headers,
+        headers=stu_h,
         json={"old_password": "wrong", "new_password": "NewPassword@123"},
     )
     assert bad_pw.status_code == 400
     assert bad_pw.json()["code"] == 40001
 
-    # Change password success
     ok_pw = client.put(
         "/api/v1/auth/password",
-        headers=headers,
+        headers=stu_h,
         json={"old_password": "Password@123", "new_password": "NewPassword@123"},
     )
     assert ok_pw.status_code == 200
     assert ok_pw.json()["data"]["updated"] is True
 
-    # Login with new password works
-    new_headers = auth_headers(client, "new_stu_01", "NewPassword@123")
-    assert client.get("/api/v1/auth/me", headers=new_headers).status_code == 200
+    new_h = auth_headers(client, "240101", "NewPassword@123")
+    assert client.get("/api/v1/auth/me", headers=new_h).status_code == 200
 
 
 def test_rbac_enforcement(client: TestClient):
-    # Unauthenticated -> 40101
     r_unauth = client.get("/api/v1/auth/me")
     assert r_unauth.status_code == 401
     assert r_unauth.json()["code"] == 40101
 
-    stu_headers = auth_headers(client, "student1", "Student@123")
-    tch_headers = auth_headers(client, "teacher1", "Teacher@123")
+    stu_headers = auth_headers(client, "220101", "Student@123")
+    tch_headers = auth_headers(client, "20260001", "Teacher@123")
 
-    # Student accessing admin endpoint -> 40301
     r1 = client.get("/api/v1/admin/users", headers=stu_headers)
     assert r1.status_code == 403
     assert r1.json()["code"] == 40301
 
-    # Teacher accessing admin overview -> 40301
     r2 = client.get("/api/v1/admin/overview", headers=tch_headers)
     assert r2.status_code == 403
     assert r2.json()["code"] == 40301
 
-    # Teacher accessing student overview -> 40301
     r3 = client.get("/api/v1/student/overview", headers=tch_headers)
     assert r3.status_code == 403
     assert r3.json()["code"] == 40301
 
 
 def test_admin_users_courses_teachers_and_enrollments(
-    client: TestClient, seeded_users: dict[str, User], db_session: Session
+    client: TestClient,
+    seeded_users: dict[str, User],
+    seeded_dict: dict[str, object],
+    db_session: Session,
 ):
-    admin_h = auth_headers(client, "admin", "Admin@123")
+    c_cs2201: Classroom = seeded_dict["c_cs2201"]  # type: ignore[assignment]
+    c_se2202: Classroom = seeded_dict["c_se2202"]  # type: ignore[assignment]
+    m_se: Major = seeded_dict["m_se"]  # type: ignore[assignment]
+    admin_h = auth_headers(client, "10000001", "Admin@123")
 
-    # List users with filters
-    res = client.get("/api/v1/admin/users?role=student&class_name=计科2201", headers=admin_h)
+    # List users filtered by class_id
+    res = client.get(f"/api/v1/admin/users?role=student&class_id={c_cs2201.id}", headers=admin_h)
     assert res.status_code == 200
     assert res.json()["data"]["total"] == 2
 
-    # Create, update, disable, and delete a user
+    # Create, update, disable, and delete a student user
     created_u = client.post(
         "/api/v1/admin/users",
         headers=admin_h,
         json={
-            "username": "temp_user",
+            "user_code": "229901",
+            "username": "临时同学",
             "password": "TempUser@123",
             "real_name": "临时用户",
             "role": "student",
-            "user_code": "TMP001",
-            "major": "软件工程",
-            "class_name": "软工2202",
+            "major_id": m_se.id,
+            "class_id": c_se2202.id,
         },
     )
     assert created_u.status_code == 200
     uid = created_u.json()["data"]["id"]
+    assert created_u.json()["data"]["class_name"] == "软工2202"
 
     upd_u = client.put(
         f"/api/v1/admin/users/{uid}",
@@ -146,7 +275,7 @@ def test_admin_users_courses_teachers_and_enrollments(
     # Disabled user cannot login -> 40301
     disabled_login = client.post(
         "/api/v1/auth/login",
-        json={"username": "temp_user", "password": "TempUser@123"},
+        json={"user_code": "229901", "password": "TempUser@123"},
     )
     assert disabled_login.status_code == 403
     assert disabled_login.json()["code"] == 40301
@@ -154,7 +283,6 @@ def test_admin_users_courses_teachers_and_enrollments(
     del_u = client.delete(f"/api/v1/admin/users/{uid}", headers=admin_h)
     assert del_u.status_code == 200
 
-    # Admin cannot delete self
     del_self = client.delete(
         f"/api/v1/admin/users/{seeded_users['admin'].id}", headers=admin_h
     )
@@ -203,45 +331,55 @@ def test_admin_users_courses_teachers_and_enrollments(
     assert bad_t.status_code == 400
     assert bad_t.json()["code"] == 40001
 
-    # Batch enroll by class (计科2201 has student1 & student2)
+    # Batch enroll by class_id (计科2201 has student1 & student2)
     be_cls = client.post(
         f"/api/v1/admin/courses/{course_id}/enrollments",
         headers=admin_h,
-        json={"mode": "by_class", "class_name": "计科2201"},
+        json={"mode": "by_class", "class_id": c_cs2201.id},
     )
     assert be_cls.status_code == 200
     assert be_cls.json()["data"]["enrolled_count"] == 2
 
-    # Idempotent re-run by_class still succeeds with count 2
+    # Idempotent re-run
     be_cls2 = client.post(
         f"/api/v1/admin/courses/{course_id}/enrollments",
         headers=admin_h,
-        json={"mode": "by_class", "class_name": "计科2201"},
+        json={"mode": "by_class", "class_id": c_cs2201.id},
     )
     assert be_cls2.status_code == 200
     assert be_cls2.json()["data"]["enrolled_count"] == 2
 
-    # Student3 submits enroll-request, admin approves/rejects
-    stu3_h = auth_headers(client, "student3", "Student@123")
+    # Student3 submits enroll-request, admin approves
+    stu3_h = auth_headers(client, "220103", "Student@123")
     req_resp = client.post(f"/api/v1/courses/{course_id}/enroll-request", headers=stu3_h)
     assert req_resp.status_code == 200
     enr_id = req_resp.json()["data"]["id"]
     assert req_resp.json()["data"]["status"] == "pending"
 
-    # Duplicate request -> 40903
     dup_req = client.post(f"/api/v1/courses/{course_id}/enroll-request", headers=stu3_h)
     assert dup_req.status_code == 409
     assert dup_req.json()["code"] == 40903
 
-    # Admin lists enrollments and approves student3
-    enr_list = client.get(f"/api/v1/admin/courses/{course_id}/enrollments", headers=admin_h)
+    # Admin does NOT have enrollment approval permission (40301)
+    admin_review = client.put(
+        f"/api/v1/courses/{course_id}/enrollments/{enr_id}",
+        headers=admin_h,
+        json={"status": "enrolled"},
+    )
+    assert admin_review.status_code == 403
+    assert admin_review.json()["code"] == 40301
+
+    # Assigned course teacher lists and approves student3
+    tch1_h = auth_headers(client, "20260001", "Teacher@123")
+    enr_list = client.get(f"/api/v1/courses/{course_id}/enrollments", headers=tch1_h)
     assert enr_list.status_code == 200
     assert enr_list.json()["data"]["total"] == 3
 
     approve = client.put(
-        f"/api/v1/admin/enrollments/{enr_id}",
-        headers=admin_h,
+        f"/api/v1/courses/{course_id}/enrollments/{enr_id}",
+        headers=tch1_h,
         json={"status": "enrolled"},
     )
     assert approve.status_code == 200
     assert approve.json()["data"]["status"] == "enrolled"
+    assert approve.json()["data"]["approved_by"] == seeded_users["teacher1"].id

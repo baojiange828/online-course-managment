@@ -234,6 +234,8 @@ async function loadOverview() {
   loading.value = true
   try {
     overview.value = await getStudentOverviewApi()
+  } catch {
+    // Error toast handled by interceptor
   } finally {
     loading.value = false
   }

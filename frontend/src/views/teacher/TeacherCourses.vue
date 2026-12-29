@@ -3,7 +3,7 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">我的授课课程</h1>
-        <p class="page-subtitle">点击任一课程卡片，左侧工作台将自动切换为该课程的 5 项单课教学菜单</p>
+        <p class="page-subtitle">点击任一课程卡片，左侧工作台将自动切换为该课程的单课教学菜单（含选课申请审批与资源管理）</p>
       </div>
       <div class="toolbar">
         <el-input
@@ -32,6 +32,16 @@
             <span class="code-badge">{{ course.course_code }}</span>
             <div class="badges-right">
               <el-tag v-if="course.is_lead" type="primary" size="small" effect="dark">主讲</el-tag>
+              <el-tag
+                v-if="(course.pending_enrollment_count || 0) > 0"
+                type="danger"
+                size="small"
+                effect="light"
+                style="cursor: pointer"
+                @click.stop="router.push(`/teacher/courses/${course.id}/enrollments`)"
+              >
+                待审选课 {{ course.pending_enrollment_count }}
+              </el-tag>
               <el-tag
                 v-if="(course.pending_grading_count || 0) > 0"
                 type="warning"

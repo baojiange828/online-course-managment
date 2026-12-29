@@ -1,7 +1,7 @@
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models.user import Course, CourseEnrollment, User
+from app.models.user import Classroom, Course, CourseEnrollment, Major, Student, User
 from app.schemas.recommend import RecommendCoursesResponse, RecommendedCourseItem
 from app.services.course_service import _get_course_teachers_map
 
@@ -55,19 +55,27 @@ class RecommendService:
             ).all()
         }
 
-        # Same-major enrollment popularity per candidate course
-        student_major = (student.major or "").strip()
+        # Same-major enrollment popularity per candidate course (via students -> classes -> majors)
+        stu_major_row = db.execute(
+            select(Major.id, Major.name)
+            .join(Classroom, Classroom.major_id == Major.id)
+            .join(Student, Student.class_id == Classroom.id)
+            .where(Student.user_id == student.id)
+        ).first()
+        student_major_id = stu_major_row[0] if stu_major_row else None
+        student_major = (stu_major_row[1] if stu_major_row else "").strip()
         major_enrolled_map: dict[int, int] = {}
-        if student_major:
+        if student_major_id is not None:
             major_enrolled_map = {
                 cid: int(cnt)
                 for cid, cnt in db.execute(
                     select(CourseEnrollment.course_id, func.count(CourseEnrollment.id))
-                    .join(User, User.id == CourseEnrollment.student_id)
+                    .join(Student, Student.user_id == CourseEnrollment.student_id)
+                    .join(Classroom, Classroom.id == Student.class_id)
                     .where(
                         CourseEnrollment.course_id.in_(cand_ids),
                         CourseEnrollment.status == "enrolled",
-                        User.major == student_major,
+                        Classroom.major_id == student_major_id,
                     )
                     .group_by(CourseEnrollment.course_id)
                 ).all()

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     Chapter,
+    Classroom,
     Course,
     CourseEnrollment,
     CourseResource,
@@ -14,6 +15,7 @@ from app.models import (
     HomeworkSubmission,
     KnowledgePoint,
     Question,
+    Student,
     StudentResourceProgress,
     User,
     WrongQuestion,
@@ -178,7 +180,7 @@ def test_three_role_overviews_and_dual_source_weak_kps(
     db_session.commit()
 
     # 1. Admin overview
-    admin_h = auth_headers(client, "admin", "Admin@123")
+    admin_h = auth_headers(client, "10000001", "Admin@123")
     a_ov = client.get("/api/v1/admin/overview", headers=admin_h).json()["data"]
     assert a_ov["total_users"] == 6
     assert a_ov["student_count"] == 3
@@ -189,7 +191,7 @@ def test_three_role_overviews_and_dual_source_weak_kps(
     assert len(a_ov["recent_courses"]) == 1
 
     # 2. Teacher overview
-    t1_h = auth_headers(client, "teacher1", "Teacher@123")
+    t1_h = auth_headers(client, "20260001", "Teacher@123")
     t_ov = client.get("/api/v1/teacher/overview", headers=t1_h).json()["data"]
     assert t_ov["course_count"] == 1
     assert t_ov["total_students"] == 1
@@ -198,7 +200,7 @@ def test_three_role_overviews_and_dual_source_weak_kps(
     assert t_ov["courses"][0]["pending_grading_count"] == 1
 
     # 3. Student overview
-    s1_h = auth_headers(client, "student1", "Student@123")
+    s1_h = auth_headers(client, "220101", "Student@123")
     s_ov = client.get("/api/v1/student/overview", headers=s1_h).json()["data"]
     assert s_ov["enrolled_course_count"] == 1
     assert s_ov["pending_homework_count"] == 1
@@ -216,25 +218,36 @@ def test_three_role_overviews_and_dual_source_weak_kps(
 
 
 def test_course_recommendation_scoring_and_cold_start(
-    client: TestClient, seeded_users: dict[str, User], db_session: Session
+    client: TestClient,
+    seeded_users: dict[str, User],
+    seeded_dict: dict[str, object],
+    db_session: Session,
 ):
     admin = seeded_users["admin"]
     s1 = seeded_users["student1"]  # 计算机科学与技术
     s2 = seeded_users["student2"]  # 计算机科学与技术
     s3 = seeded_users["student3"]  # 软件工程
+    c_lit2401: Classroom = seeded_dict["c_lit2401"]  # type: ignore[assignment]
 
     # Extra cold-start student with unique major & zero enrollments
     cold_stu = User(
-        username="cold_student",
+        user_code="240099",
+        username="冷启动同学",
         password_hash=s1.password_hash,
         real_name="冷启动同学",
         role="student",
-        user_code="20240099",
-        major="汉语言文学",
-        class_name="汉文2401",
         is_active=True,
     )
     db_session.add(cold_stu)
+    db_session.flush()
+    db_session.add(
+        Student(
+            user_id=cold_stu.id,
+            student_no="240099",
+            class_id=c_lit2401.id,
+            enrollment_year=2024,
+        )
+    )
     db_session.flush()
 
     # Prerequisite course already enrolled by student1
@@ -304,7 +317,7 @@ def test_course_recommendation_scoring_and_cold_start(
     db_session.commit()
 
     # 1. Personalized recommendations for student1
-    s1_h = auth_headers(client, "student1", "Student@123")
+    s1_h = auth_headers(client, "220101", "Student@123")
     rec_resp = client.get("/api/v1/recommendations/courses", headers=s1_h)
     assert rec_resp.status_code == 200
     items = rec_resp.json()["data"]["items"]
@@ -325,7 +338,7 @@ def test_course_recommendation_scoring_and_cold_start(
     assert mid_item["match_score"] == 50.0
 
     # 2. Cold-start student: no major match, no prereq/tags -> ranked strictly by global enrollment count
-    cold_h = auth_headers(client, "cold_student", "Student@123")
+    cold_h = auth_headers(client, "240099", "Student@123")
     cold_rec = client.get("/api/v1/recommendations/courses", headers=cold_h).json()["data"]["items"]
     # Global enrollment counts: c_hot_global=2, c_prereq=1, c_top=1, c_mid=0
     assert cold_rec[0]["course_id"] == c_hot_global.id

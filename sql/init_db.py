@@ -11,7 +11,8 @@
     2. 依次执行 01_schema.sql、02_views_procs_triggers.sql、03_seed_data.sql。
     3. 未传 --skip-seed 时，按 backend/.env 中的 UPLOAD_DIR 幂等生成 10 份演示资源占位文件
        （PDF/PPTX/MP4/MP3）及 uploads/.gitkeep，确保首次预览/下载不报 404。
-    4. 核验并输出数据库对象数量（22 张表、4 个视图、3 个存储过程、3 个核心触发器 + 2 个镜像触发器）。
+    4. 核验并输出数据库对象数量（26 张表、4 个视图、3 个存储过程、3 个核心触发器 + 2 个镜像触发器）。
+    5. 如从旧版 22 表库升级，请附加 `--reset` 参数先清空重建数据库。
 """
 
 from __future__ import annotations
@@ -41,9 +42,9 @@ PROJECT_ROOT = SQL_DIR.parent
 DEFAULT_ENV_PATH = PROJECT_ROOT / "backend" / ".env"
 
 SQL_FILES = [
-    ("01_schema.sql", "建库与 22 张表及 36 项核心索引"),
+    ("01_schema.sql", "建库与 26 张表（含专业/班级/学生/教师分表）及核心索引"),
     ("02_views_procs_triggers.sql", "4 个视图、3 个存储过程与 5 个触发器（3核心+2镜像）"),
-    ("03_seed_data.sql", "幂等演示种子数据"),
+    ("03_seed_data.sql", "幂等演示种子数据（含 12 专业 / 27 班级 / 纯数字学工号演示账号）"),
 ]
 
 # 与 03_seed_data.sql 中 10 份演示资源 file_path 严格一一对应
@@ -474,6 +475,11 @@ def main() -> int:
         help="仅建库建表与视图/存储过程/触发器，跳过 03_seed_data.sql 演示种子数据",
     )
     parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="先 DROP DATABASE 再重建（从旧版 22 表升级至 26 表时必须使用一次）",
+    )
+    parser.add_argument(
         "--allow-empty-password",
         action="store_true",
         help="允许使用空密码连接本机 MySQL（默认空密码/占位符会中止并提示）",
@@ -536,6 +542,12 @@ def main() -> int:
 
     try:
         with conn.cursor() as cursor:
+            if args.reset:
+                if not re.fullmatch(r"[A-Za-z0-9_]+", database):
+                    raise ValueError(f"非法的 MYSQL_DATABASE 名称: {database!r}")
+                print(f"[重置] 正在删除旧库 `{database}` 并准备全新重建 ...")
+                cursor.execute(f"DROP DATABASE IF EXISTS `{database}`")
+
             for filename, desc in SQL_FILES:
                 if args.skip_seed and filename == "03_seed_data.sql":
                     print(f"[跳过] {filename}（已指定 --skip-seed）")
@@ -561,6 +573,10 @@ def main() -> int:
 
             cursor.execute(f"SELECT COUNT(*) FROM `{database}`.`users`")
             user_count = cursor.fetchone()[0]
+            cursor.execute(f"SELECT COUNT(*) FROM `{database}`.`majors`")
+            major_count = cursor.fetchone()[0]
+            cursor.execute(f"SELECT COUNT(*) FROM `{database}`.`classes`")
+            class_count = cursor.fetchone()[0]
             cursor.execute(f"SELECT COUNT(*) FROM `{database}`.`courses`")
             course_count = cursor.fetchone()[0]
     finally:
@@ -586,14 +602,14 @@ def main() -> int:
     print("\n" + "=" * 72)
     print(f"数据库 `{database}` 初始化与核验结果")
     print("=" * 72)
-    print(f"  数据表 (BASE TABLE): {len(tables):2d} / 22  {'[OK]' if len(tables) == 22 else '[异常]'}")
+    print(f"  数据表 (BASE TABLE): {len(tables):2d} / 26  {'[OK]' if len(tables) == 26 else '[异常]'}")
     print(f"  业务视图 (VIEW)    : {len(views):2d} / 4   {'[OK]' if len(views) == 4 else '[异常]'}")
     print(f"  存储过程 (PROC)    : {len(procs):2d} / 3   {'[OK]' if len(procs) == 3 else '[异常]'}")
     print(
         f"  触发器 (TRIGGER)   : {len(matched_core):2d} 核心 + {len(mirror_triggers)} 配套镜像"
         f"（共 {len(triggers)} 个） {'[OK]' if len(matched_core) == 3 else '[异常]'}"
     )
-    print(f"  种子数据核验       : 用户 {user_count} 人，课程 {course_count} 门")
+    print(f"  种子数据核验       : 专业 {major_count} 个，班级 {class_count} 个，用户 {user_count} 人，课程 {course_count} 门")
     print(f"  演示资源占位文件   : {demo_summary}")
     print("-" * 72)
     print("  视图清单    :", ", ".join(views))
@@ -602,13 +618,13 @@ def main() -> int:
     print("=" * 72)
 
     ok = (
-        len(tables) == 22
+        len(tables) == 26
         and len(views) == 4
         and len(procs) == 3
         and len(matched_core) == 3
     )
     if not ok:
-        print("[警告] 数据库对象数量与预期（22表/4视图/3存储过程/3核心触发器）不完全一致，请检查日志。")
+        print("[警告] 数据库对象数量与预期（26表/4视图/3存储过程/3核心触发器）不完全一致，如由旧版升级请加 --reset 参数重试。")
         return 1
 
     print("[成功] 数据库初始化与全量对象核验全部通过！")

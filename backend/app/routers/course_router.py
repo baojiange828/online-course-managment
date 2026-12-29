@@ -7,6 +7,7 @@ from app.schemas.common import ok
 from app.schemas.course import (
     ChapterCreate,
     ChapterUpdate,
+    EnrollmentReviewRequest,
     KnowledgePointCreate,
     KnowledgePointUpdate,
 )
@@ -42,6 +43,46 @@ def create_enroll_request(
     db: Session = Depends(get_db),
 ):
     return ok(CourseService.request_enrollment(db, current_user, course_id))
+
+
+@router.get("/courses/{course_id}/enrollments")
+def list_teacher_course_enrollments(
+    course_id: int,
+    status: str | None = Query(default=None),
+    class_id: int | None = Query(default=None),
+    keyword: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    current_user: User = Depends(require_roles("teacher")),
+    db: Session = Depends(get_db),
+):
+    return ok(
+        CourseService.list_teacher_course_enrollments(
+            db,
+            current_user,
+            course_id,
+            status=status,
+            class_id=class_id,
+            keyword=keyword,
+            page=page,
+            page_size=page_size,
+        )
+    )
+
+
+@router.put("/courses/{course_id}/enrollments/{enrollment_id}")
+def review_course_enrollment(
+    course_id: int,
+    enrollment_id: int,
+    req: EnrollmentReviewRequest,
+    current_user: User = Depends(require_roles("teacher")),
+    db: Session = Depends(get_db),
+):
+    return ok(
+        CourseService.review_enrollment_by_teacher(
+            db, current_user, course_id, enrollment_id, req
+        )
+    )
 
 
 @router.get("/courses/{course_id}/chapters")

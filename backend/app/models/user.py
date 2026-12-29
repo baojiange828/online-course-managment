@@ -1,9 +1,9 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    CHAR,
     DateTime,
     Enum,
     ForeignKey,
@@ -21,14 +21,57 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base, BigIntType, MediumTextType, utc_or_local_now
 
 
-class User(Base):
-    __tablename__ = "users"
+class Major(Base):
+    __tablename__ = "majors"
     __table_args__ = (
-        Index("idx_users_role_major_class", "role", "major", "class_name"),
+        Index("idx_majors_tree", "discipline", "major_category", "sort_order"),
     )
 
     id: Mapped[int] = mapped_column(BigIntType, primary_key=True, autoincrement=True)
-    username: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
+    discipline: Mapped[str] = mapped_column(String(50), nullable=False)
+    major_category: Mapped[str] = mapped_column(String(80), nullable=False)
+    name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=utc_or_local_now, server_default=func.now()
+    )
+
+    classes: Mapped[list["Classroom"]] = relationship("Classroom", back_populates="major")
+
+
+class Classroom(Base):
+    __tablename__ = "classes"
+    __table_args__ = (
+        Index("idx_classes_major_grade", "major_id", "grade_year"),
+    )
+
+    id: Mapped[int] = mapped_column(BigIntType, primary_key=True, autoincrement=True)
+    major_id: Mapped[int] = mapped_column(
+        BigIntType, ForeignKey("majors.id", ondelete="RESTRICT"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
+    grade_year: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=utc_or_local_now, server_default=func.now()
+    )
+
+    major: Mapped["Major"] = relationship("Major", back_populates="classes")
+    students: Mapped[list["Student"]] = relationship("Student", back_populates="classroom")
+
+
+class User(Base):
+    __tablename__ = "users"
+    __table_args__ = (
+        Index("idx_users_username", "username"),
+        Index("idx_users_role_active", "role", "is_active"),
+    )
+
+    id: Mapped[int] = mapped_column(BigIntType, primary_key=True, autoincrement=True)
+    user_code: Mapped[str] = mapped_column(String(16), unique=True, nullable=False)
+    username: Mapped[str] = mapped_column(String(50), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     real_name: Mapped[str] = mapped_column(String(50), nullable=False)
     role: Mapped[str] = mapped_column(
@@ -36,9 +79,6 @@ class User(Base):
         nullable=False,
         default="student",
     )
-    user_code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
-    major: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    class_name: Mapped[str | None] = mapped_column(String(50), nullable=True)
     email: Mapped[str | None] = mapped_column(String(100), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
@@ -52,6 +92,72 @@ class User(Base):
         onupdate=utc_or_local_now,
         server_default=func.now(),
     )
+
+    student_profile: Mapped["Student | None"] = relationship(
+        "Student", back_populates="user", uselist=False, cascade="all, delete-orphan"
+    )
+    teacher_profile: Mapped["Teacher | None"] = relationship(
+        "Teacher", back_populates="user", uselist=False, cascade="all, delete-orphan"
+    )
+
+
+class Student(Base):
+    __tablename__ = "students"
+    __table_args__ = (
+        Index("idx_students_class", "class_id"),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        BigIntType, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    student_no: Mapped[str] = mapped_column(CHAR(6), unique=True, nullable=False)
+    class_id: Mapped[int] = mapped_column(
+        BigIntType, ForeignKey("classes.id", ondelete="RESTRICT"), nullable=False
+    )
+    enrollment_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=utc_or_local_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=utc_or_local_now,
+        onupdate=utc_or_local_now,
+        server_default=func.now(),
+    )
+
+    user: Mapped["User"] = relationship("User", back_populates="student_profile")
+    classroom: Mapped["Classroom"] = relationship("Classroom", back_populates="students")
+
+
+class Teacher(Base):
+    __tablename__ = "teachers"
+    __table_args__ = (
+        Index("idx_teachers_major", "major_id"),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        BigIntType, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    teacher_no: Mapped[str] = mapped_column(CHAR(8), unique=True, nullable=False)
+    major_id: Mapped[int | None] = mapped_column(
+        BigIntType, ForeignKey("majors.id", ondelete="SET NULL"), nullable=True
+    )
+    title: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    department: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=utc_or_local_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=utc_or_local_now,
+        onupdate=utc_or_local_now,
+        server_default=func.now(),
+    )
+
+    user: Mapped["User"] = relationship("User", back_populates="teacher_profile")
+    major: Mapped["Major | None"] = relationship("Major")
 
 
 class Course(Base):
@@ -109,7 +215,7 @@ class CourseTeacher(Base):
         BigIntType, ForeignKey("courses.id", ondelete="CASCADE"), nullable=False
     )
     teacher_id: Mapped[int] = mapped_column(
-        BigIntType, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        BigIntType, ForeignKey("teachers.user_id", ondelete="RESTRICT"), nullable=False
     )
     is_lead: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     assigned_by: Mapped[int] = mapped_column(BigIntType, ForeignKey("users.id"), nullable=False)
@@ -118,7 +224,7 @@ class CourseTeacher(Base):
     )
 
     course: Mapped["Course"] = relationship("Course", back_populates="teacher_links")
-    teacher: Mapped["User"] = relationship("User", foreign_keys=[teacher_id])
+    teacher: Mapped["Teacher"] = relationship("Teacher", foreign_keys=[teacher_id])
 
 
 class CourseEnrollment(Base):
@@ -135,7 +241,7 @@ class CourseEnrollment(Base):
         BigIntType, ForeignKey("courses.id", ondelete="CASCADE"), nullable=False
     )
     student_id: Mapped[int] = mapped_column(
-        BigIntType, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        BigIntType, ForeignKey("students.user_id", ondelete="RESTRICT"), nullable=False
     )
     status: Mapped[str] = mapped_column(
         Enum("pending", "enrolled", "rejected", name="enrollment_status_enum", native_enum=False, length=20),
@@ -159,4 +265,4 @@ class CourseEnrollment(Base):
     )
 
     course: Mapped["Course"] = relationship("Course", back_populates="enrollments")
-    student: Mapped["User"] = relationship("User", foreign_keys=[student_id])
+    student: Mapped["Student"] = relationship("Student", foreign_keys=[student_id])

@@ -10,7 +10,16 @@ from app.core.deps import verify_course_access
 from app.core.exceptions import AppException, ErrorCode
 from app.models.course import Chapter, CourseResource, KnowledgePoint, StudentResourceProgress
 from app.models.homework import Homework, HomeworkSubmission
-from app.models.user import Course, CourseEnrollment, CourseTeacher, User
+from app.models.user import (
+    Classroom,
+    Course,
+    CourseEnrollment,
+    CourseTeacher,
+    Major,
+    Student,
+    Teacher,
+    User,
+)
 from app.schemas.course import (
     BatchEnrollRequest,
     ChapterCreate,
@@ -288,10 +297,10 @@ class CourseService:
         if dedup:
             teachers = list(
                 db.scalars(
-                    select(User).where(User.id.in_(list(dedup.keys())), User.role == "teacher")
+                    select(Teacher.user_id).where(Teacher.user_id.in_(list(dedup.keys())))
                 ).all()
             )
-            found_ids = {t.id for t in teachers}
+            found_ids = set(teachers)
             missing = set(dedup.keys()) - found_ids
             if missing:
                 raise AppException(
@@ -318,6 +327,7 @@ class CourseService:
         course_id: int,
         *,
         status: str | None = None,
+        class_id: int | None = None,
         class_name: str | None = None,
         keyword: str | None = None,
         page: int = 1,
@@ -327,20 +337,27 @@ class CourseService:
             raise AppException(ErrorCode.NOT_FOUND, "课程不存在")
 
         stmt = (
-            select(CourseEnrollment, User)
-            .join(User, User.id == CourseEnrollment.student_id)
+            select(CourseEnrollment, User, Classroom, Major)
+            .join(Student, Student.user_id == CourseEnrollment.student_id)
+            .join(User, User.id == Student.user_id)
+            .join(Classroom, Classroom.id == Student.class_id)
+            .join(Major, Major.id == Classroom.major_id)
             .where(CourseEnrollment.course_id == course_id)
         )
         count_stmt = (
             select(func.count(CourseEnrollment.id))
-            .join(User, User.id == CourseEnrollment.student_id)
+            .join(Student, Student.user_id == CourseEnrollment.student_id)
+            .join(User, User.id == Student.user_id)
+            .join(Classroom, Classroom.id == Student.class_id)
             .where(CourseEnrollment.course_id == course_id)
         )
         filters = []
         if status:
             filters.append(CourseEnrollment.status == status)
+        if class_id is not None:
+            filters.append(Classroom.id == class_id)
         if class_name and class_name.strip():
-            filters.append(User.class_name.ilike(f"%{class_name.strip()}%"))
+            filters.append(Classroom.name.ilike(f"%{class_name.strip()}%"))
         if keyword and keyword.strip():
             kw = f"%{keyword.strip()}%"
             filters.append(
@@ -365,18 +382,20 @@ class CourseService:
                 id=enr.id,
                 course_id=enr.course_id,
                 student_id=enr.student_id,
-                username=stu.username,
-                real_name=stu.real_name,
-                user_code=stu.user_code,
-                major=stu.major,
-                class_name=stu.class_name,
+                username=stu_user.username,
+                real_name=stu_user.real_name,
+                user_code=stu_user.user_code,
+                major_id=maj.id,
+                major=maj.name,
+                class_id=cls.id,
+                class_name=cls.name,
                 status=enr.status,
                 final_score=float(enr.final_score) if enr.final_score is not None else None,
                 enrolled_at=enr.enrolled_at,
                 approved_by=enr.approved_by,
                 approved_at=enr.approved_at,
             ).model_dump()
-            for enr, stu in rows
+            for enr, stu_user, cls, maj in rows
         ]
         return {"items": items, "total": total, "page": page, "page_size": page_size}
 
@@ -392,33 +411,44 @@ class CourseService:
 
         now = datetime.now()
         if req.mode == "by_class":
-            class_name = (req.class_name or "").strip()
-            if not class_name:
-                raise AppException(ErrorCode.PARAM_INVALID, "按班级批量授权时必须指定 class_name")
+            target_cls: Classroom | None = None
+            if req.class_id is not None:
+                target_cls = db.get(Classroom, req.class_id)
+            elif req.class_name and req.class_name.strip():
+                target_cls = db.scalar(
+                    select(Classroom).where(Classroom.name == req.class_name.strip())
+                )
+            else:
+                raise AppException(ErrorCode.PARAM_INVALID, "按班级批量授权时必须选择目标班级")
+
+            if target_cls is None:
+                raise AppException(ErrorCode.NOT_FOUND, "所选班级不存在")
 
             dialect_name = db.bind.dialect.name if db.bind is not None else ""
             if dialect_name == "mysql":
                 try:
                     db.execute(
-                        text("CALL sp_batch_enroll_students(:cid, :cls, :op_id, @out_cnt)"),
-                        {"cid": course_id, "cls": class_name, "op_id": operator.id},
+                        text("CALL sp_batch_enroll_students(:cid, :cls_id, :op_id, @out_cnt)"),
+                        {"cid": course_id, "cls_id": target_cls.id, "op_id": operator.id},
                     )
                     out_cnt = db.scalar(text("SELECT @out_cnt"))
                     db.commit()
                     return {
                         "mode": "by_class",
-                        "class_name": class_name,
+                        "class_id": target_cls.id,
+                        "class_name": target_cls.name,
                         "enrolled_count": int(out_cnt or 0),
                     }
                 except OperationalError:
                     db.rollback()
 
-            students = list(
+            student_ids_in_class = list(
                 db.scalars(
-                    select(User).where(
-                        User.role == "student",
+                    select(Student.user_id)
+                    .join(User, User.id == Student.user_id)
+                    .where(
                         User.is_active == True,  # noqa: E712
-                        User.class_name == class_name,
+                        Student.class_id == target_cls.id,
                     )
                 ).all()
             )
@@ -427,15 +457,15 @@ class CourseService:
                 for enr in db.scalars(
                     select(CourseEnrollment).where(
                         CourseEnrollment.course_id == course_id,
-                        CourseEnrollment.student_id.in_([s.id for s in students])
-                        if students
+                        CourseEnrollment.student_id.in_(student_ids_in_class)
+                        if student_ids_in_class
                         else False,
                     )
                 ).all()
             }
-            for stu in students:
-                if stu.id in existing_map:
-                    enr = existing_map[stu.id]
+            for sid in student_ids_in_class:
+                if sid in existing_map:
+                    enr = existing_map[sid]
                     enr.status = "enrolled"
                     enr.approved_by = operator.id
                     enr.approved_at = now
@@ -444,7 +474,7 @@ class CourseService:
                     db.add(
                         CourseEnrollment(
                             course_id=course_id,
-                            student_id=stu.id,
+                            student_id=sid,
                             status="enrolled",
                             enrolled_at=now,
                             approved_by=operator.id,
@@ -454,21 +484,19 @@ class CourseService:
             db.commit()
             return {
                 "mode": "by_class",
-                "class_name": class_name,
-                "enrolled_count": len(students),
+                "class_id": target_cls.id,
+                "class_name": target_cls.name,
+                "enrolled_count": len(student_ids_in_class),
             }
 
         # mode == "by_students"
         student_ids = list(dict.fromkeys(req.student_ids or []))
         if not student_ids:
-            raise AppException(ErrorCode.PARAM_INVALID, "按学生批量授权时必须提供 student_ids")
+            raise AppException(ErrorCode.PARAM_INVALID, "按学生批量授权时必须选择学生")
 
-        students = list(
-            db.scalars(
-                select(User).where(User.id.in_(student_ids), User.role == "student")
-            ).all()
+        found_ids = set(
+            db.scalars(select(Student.user_id).where(Student.user_id.in_(student_ids))).all()
         )
-        found_ids = {s.id for s in students}
         missing = set(student_ids) - found_ids
         if missing:
             raise AppException(
@@ -484,9 +512,9 @@ class CourseService:
                 )
             ).all()
         }
-        for stu in students:
-            if stu.id in existing_map:
-                enr = existing_map[stu.id]
+        for sid in student_ids:
+            if sid in existing_map:
+                enr = existing_map[sid]
                 enr.status = "enrolled"
                 enr.approved_by = operator.id
                 enr.approved_at = now
@@ -495,7 +523,7 @@ class CourseService:
                 db.add(
                     CourseEnrollment(
                         course_id=course_id,
-                        student_id=stu.id,
+                        student_id=sid,
                         status="enrolled",
                         enrolled_at=now,
                         approved_by=operator.id,
@@ -503,38 +531,72 @@ class CourseService:
                     )
                 )
         db.commit()
-        return {"mode": "by_students", "enrolled_count": len(students)}
+        return {"mode": "by_students", "enrolled_count": len(student_ids)}
 
     @staticmethod
-    def review_enrollment(
+    def list_teacher_course_enrollments(
         db: Session,
-        operator: User,
+        teacher: User,
+        course_id: int,
+        *,
+        status: str | None = None,
+        class_id: int | None = None,
+        keyword: str | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> dict[str, Any]:
+        verify_course_access(db, teacher, course_id, require_manage=True)
+        return CourseService.list_course_enrollments(
+            db,
+            course_id,
+            status=status,
+            class_id=class_id,
+            keyword=keyword,
+            page=page,
+            page_size=page_size,
+        )
+
+    @staticmethod
+    def review_enrollment_by_teacher(
+        db: Session,
+        teacher: User,
+        course_id: int,
         enrollment_id: int,
         req: EnrollmentReviewRequest,
     ) -> dict[str, Any]:
+        verify_course_access(db, teacher, course_id, require_manage=True)
         enr = db.get(CourseEnrollment, enrollment_id)
-        if enr is None:
-            raise AppException(ErrorCode.NOT_FOUND, "选课记录不存在")
+        if enr is None or enr.course_id != course_id:
+            raise AppException(ErrorCode.NOT_FOUND, "该课程下不存在对应的选课申请记录")
 
         now = datetime.now()
         enr.status = req.status
-        enr.approved_by = operator.id
+        enr.approved_by = teacher.id
         enr.approved_at = now
         enr.updated_at = now
         db.add(enr)
         db.commit()
         db.refresh(enr)
 
-        stu = db.get(User, enr.student_id)
+        stu_row = db.execute(
+            select(User, Classroom, Major)
+            .join(Student, Student.user_id == User.id)
+            .join(Classroom, Classroom.id == Student.class_id)
+            .join(Major, Major.id == Classroom.major_id)
+            .where(User.id == enr.student_id)
+        ).first()
+        stu_user, cls, maj = stu_row if stu_row else (None, None, None)
         return EnrollmentResponse(
             id=enr.id,
             course_id=enr.course_id,
             student_id=enr.student_id,
-            username=stu.username if stu else "",
-            real_name=stu.real_name if stu else "",
-            user_code=stu.user_code if stu else "",
-            major=stu.major if stu else None,
-            class_name=stu.class_name if stu else None,
+            username=stu_user.username if stu_user else "",
+            real_name=stu_user.real_name if stu_user else "",
+            user_code=stu_user.user_code if stu_user else "",
+            major_id=maj.id if maj else None,
+            major=maj.name if maj else None,
+            class_id=cls.id if cls else None,
+            class_name=cls.name if cls else None,
             status=enr.status,
             final_score=float(enr.final_score) if enr.final_score is not None else None,
             enrolled_at=enr.enrolled_at,
@@ -667,6 +729,13 @@ class CourseService:
 
         db.commit()
         db.refresh(enr)
+        stu_row = db.execute(
+            select(Classroom, Major)
+            .join(Student, Student.class_id == Classroom.id)
+            .join(Major, Major.id == Classroom.major_id)
+            .where(Student.user_id == student.id)
+        ).first()
+        cls, maj = stu_row if stu_row else (None, None)
         return EnrollmentResponse(
             id=enr.id,
             course_id=enr.course_id,
@@ -674,8 +743,10 @@ class CourseService:
             username=student.username,
             real_name=student.real_name,
             user_code=student.user_code,
-            major=student.major,
-            class_name=student.class_name,
+            major_id=maj.id if maj else None,
+            major=maj.name if maj else None,
+            class_id=cls.id if cls else None,
+            class_name=cls.name if cls else None,
             status=enr.status,
             final_score=float(enr.final_score) if enr.final_score is not None else None,
             enrolled_at=enr.enrolled_at,

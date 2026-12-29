@@ -16,7 +16,7 @@ class StudyNote(Base):
 
     id: Mapped[int] = mapped_column(BigIntType, primary_key=True, autoincrement=True)
     student_id: Mapped[int] = mapped_column(
-        BigIntType, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        BigIntType, ForeignKey("students.user_id", ondelete="CASCADE"), nullable=False
     )
     course_id: Mapped[int] = mapped_column(
         BigIntType, ForeignKey("courses.id", ondelete="CASCADE"), nullable=False

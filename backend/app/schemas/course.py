@@ -78,6 +78,7 @@ class CourseTeachersUpdateRequest(BaseModel):
 
 class BatchEnrollRequest(BaseModel):
     mode: Literal["by_class", "by_students"]
+    class_id: int | None = None
     class_name: str | None = Field(default=None, max_length=50)
     student_ids: list[int] | None = None
 
@@ -93,7 +94,9 @@ class EnrollmentResponse(BaseModel):
     username: str
     real_name: str
     user_code: str
+    major_id: int | None = None
     major: str | None = None
+    class_id: int | None = None
     class_name: str | None = None
     status: str
     final_score: float | None = None

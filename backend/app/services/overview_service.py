@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.models.course import Chapter, CourseResource, KnowledgePoint, StudentResourceProgress
 from app.models.homework import Homework, HomeworkSubmission
 from app.models.quiz import WrongQuestion
-from app.models.user import Course, CourseEnrollment, CourseTeacher, User
+from app.models.user import Course, CourseEnrollment, CourseTeacher, Student, User
 from app.schemas.overview import (
     AdminOverviewResponse,
     CourseProgressItem,
@@ -32,12 +32,9 @@ class OverviewService:
         course_count = int(db.scalar(select(func.count(Course.id))) or 0)
         active_class_count = int(
             db.scalar(
-                select(func.count(distinct(User.class_name))).where(
-                    User.role == "student",
-                    User.is_active == True,  # noqa: E712
-                    User.class_name.is_not(None),
-                    User.class_name != "",
-                )
+                select(func.count(distinct(Student.class_id)))
+                .join(User, User.id == Student.user_id)
+                .where(User.is_active == True)  # noqa: E712
             )
             or 0
         )
@@ -131,6 +128,7 @@ class OverviewService:
                 course_count=0,
                 total_students=0,
                 pending_grading_count=0,
+                pending_enrollment_count=0,
                 resource_count=0,
                 courses=[],
             )
@@ -141,6 +139,16 @@ class OverviewService:
                 .where(
                     CourseEnrollment.course_id.in_(course_ids),
                     CourseEnrollment.status == "enrolled",
+                )
+                .group_by(CourseEnrollment.course_id)
+            ).all()
+        )
+        pending_enroll_counts = dict(
+            db.execute(
+                select(CourseEnrollment.course_id, func.count(CourseEnrollment.id))
+                .where(
+                    CourseEnrollment.course_id.in_(course_ids),
+                    CourseEnrollment.status == "pending",
                 )
                 .group_by(CourseEnrollment.course_id)
             ).all()
@@ -181,6 +189,7 @@ class OverviewService:
                 student_count=int(stu_counts.get(c.id, 0)),
                 resource_count=int(res_counts.get(c.id, 0)),
                 pending_grading_count=int(grading_counts.get(c.id, 0)),
+                pending_enrollment_count=int(pending_enroll_counts.get(c.id, 0)),
             )
             for c in courses
         ]
@@ -189,6 +198,7 @@ class OverviewService:
             course_count=len(courses),
             total_students=distinct_students,
             pending_grading_count=sum(cs.pending_grading_count for cs in course_stats),
+            pending_enrollment_count=sum(cs.pending_enrollment_count for cs in course_stats),
             resource_count=sum(cs.resource_count for cs in course_stats),
             courses=course_stats,
         )

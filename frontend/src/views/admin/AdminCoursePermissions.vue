@@ -3,7 +3,7 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">课程与权限分配</h1>
-        <p class="page-subtitle">左侧管理课程目录，右侧配置多教师授权、按班级/学生批量注册与选课申请审批</p>
+        <p class="page-subtitle">左侧管理课程目录，右侧配置多教师授权与按班级/学生批量注册（学生自主选课申请由任课教师审批）</p>
       </div>
       <el-button type="primary" @click="openCreateCourse">
         <el-icon><Plus /></el-icon>
@@ -82,10 +82,8 @@
               <p class="selected-desc">{{ selectedCourse.description || '暂无课程简介' }}</p>
             </div>
             <div class="selected-stats">
+              <el-tag type="primary" effect="light">授课教师 {{ assignedTeachers.length }} 人</el-tag>
               <el-tag type="success" effect="light">已注册 {{ enrolledList.length }} 人</el-tag>
-              <el-tag :type="pendingList.length > 0 ? 'warning' : 'info'" effect="light">
-                待审批 {{ pendingList.length }} 人
-              </el-tag>
             </div>
           </div>
 
@@ -158,19 +156,22 @@
                     </p>
                     <div class="batch-form-row">
                       <el-select
-                        v-model="batchClassName"
+                        v-model="batchClassId"
                         filterable
-                        allow-create
-                        default-first-option
-                        placeholder="选择或输入班级（如 计科2201）"
+                        placeholder="选择预置教学班级（如 计科2201）"
                         style="flex: 1"
                       >
-                        <el-option v-for="cls in uniqueClasses" :key="cls" :label="cls" :value="cls" />
+                        <el-option
+                          v-for="cls in dictClasses"
+                          :key="cls.id"
+                          :label="`${cls.name}（${cls.major_name}）`"
+                          :value="cls.id"
+                        />
                       </el-select>
                       <el-button
                         type="primary"
                         :loading="enrollingByClass"
-                        :disabled="!batchClassName"
+                        :disabled="!batchClassId"
                         @click="handleEnrollByClass"
                       >
                         一键授权
@@ -233,93 +234,6 @@
                       <el-tag :type="getEnrollmentStatusMeta(row.status).type" size="small">
                         {{ getEnrollmentStatusMeta(row.status).label }}
                       </el-tag>
-                    </template>
-                  </el-table-column>
-                </el-table>
-              </div>
-            </el-tab-pane>
-
-            <!-- Tab 3: Enrollment Request Review -->
-            <el-tab-pane name="approvals">
-              <template #label>
-                <span>选课申请审批</span>
-                <el-badge
-                  v-if="pendingList.length > 0"
-                  :value="pendingList.length"
-                  style="margin-left: 6px"
-                />
-              </template>
-
-              <div class="tab-section">
-                <div class="approval-filter">
-                  <el-radio-group v-model="approvalFilter" size="small">
-                    <el-radio-button value="pending">待审核 ({{ pendingList.length }})</el-radio-button>
-                    <el-radio-button value="all">全部记录 ({{ allEnrollments.length }})</el-radio-button>
-                    <el-radio-button value="rejected">已驳回 ({{ rejectedList.length }})</el-radio-button>
-                  </el-radio-group>
-                  <el-button size="small" @click="fetchCourseEnrollments(selectedCourse.id)">刷新</el-button>
-                </div>
-
-                <el-table
-                  :data="filteredApprovals"
-                  v-loading="enrollmentsLoading"
-                  border
-                  stripe
-                  size="small"
-                  style="margin-top: 12px"
-                >
-                  <el-table-column label="学生姓名" width="110">
-                    <template #default="{ row }">{{ getStudentName(row) }}</template>
-                  </el-table-column>
-                  <el-table-column label="学号" width="120">
-                    <template #default="{ row }">{{ getStudentCode(row) }}</template>
-                  </el-table-column>
-                  <el-table-column label="专业 / 班级" min-width="160" show-overflow-tooltip>
-                    <template #default="{ row }">
-                      {{ getStudentMajor(row) }} · {{ getStudentClass(row) }}
-                    </template>
-                  </el-table-column>
-                  <el-table-column label="状态" width="90">
-                    <template #default="{ row }">
-                      <el-tag :type="getEnrollmentStatusMeta(row.status).type" size="small">
-                        {{ getEnrollmentStatusMeta(row.status).label }}
-                      </el-tag>
-                    </template>
-                  </el-table-column>
-                  <el-table-column label="审批操作" width="150" fixed="right">
-                    <template #default="{ row }">
-                      <template v-if="row.status === 'pending'">
-                        <el-button
-                          link
-                          type="success"
-                          size="small"
-                          :loading="reviewingId === row.id"
-                          @click="handleReview(row, 'enrolled')"
-                        >
-                          通过
-                        </el-button>
-                        <el-button
-                          link
-                          type="danger"
-                          size="small"
-                          :loading="reviewingId === row.id"
-                          @click="handleReview(row, 'rejected')"
-                        >
-                          驳回
-                        </el-button>
-                      </template>
-                      <template v-else-if="row.status === 'rejected'">
-                        <el-button
-                          link
-                          type="primary"
-                          size="small"
-                          :loading="reviewingId === row.id"
-                          @click="handleReview(row, 'enrolled')"
-                        >
-                          重新通过
-                        </el-button>
-                      </template>
-                      <span v-else class="muted-text">已处理</span>
                     </template>
                   </el-table-column>
                 </el-table>
@@ -440,11 +354,11 @@ import {
   listAdminCoursesApi,
   listCourseEnrollmentsApi,
   listUsersApi,
-  reviewEnrollmentApi,
   updateCourseApi
 } from '@/api/admin'
 import { getCourseDetailApi } from '@/api/course'
-import type { CourseEnrollmentItem, CourseInfo, UserInfo } from '@/types'
+import { getMajorsTreeApi } from '@/api/dict'
+import type { ClassDetailItem, CourseEnrollmentItem, CourseInfo, UserInfo } from '@/types'
 import { getEnrollmentStatusMeta } from '@/utils/format'
 
 const route = useRoute()
@@ -472,35 +386,19 @@ const savingTeachers = ref(false)
 // Enrollments state
 const enrollmentsLoading = ref(false)
 const allEnrollments = ref<CourseEnrollmentItem[]>([])
-const batchClassName = ref('')
+const batchClassId = ref<number | undefined>(undefined)
+const dictClasses = ref<ClassDetailItem[]>([])
+const dictMajorNames = ref<string[]>([])
 const selectedStudentIds = ref<number[]>([])
 const enrollingByClass = ref(false)
 const enrollingByStudents = ref(false)
-const approvalFilter = ref<'pending' | 'all' | 'rejected'>('pending')
-const reviewingId = ref<number | null>(null)
 
 const availableTeachers = computed(() => {
   const assignedIds = new Set(assignedTeachers.value.map((t) => t.teacher_id))
   return allTeachers.value.filter((t) => !assignedIds.has(t.id))
 })
 
-const uniqueClasses = computed(() => {
-  const set = new Set<string>()
-  allStudents.value.forEach((s) => {
-    if (s.class_name) set.add(s.class_name)
-  })
-  return Array.from(set).sort()
-})
-
 const enrolledList = computed(() => allEnrollments.value.filter((e) => e.status === 'enrolled'))
-const pendingList = computed(() => allEnrollments.value.filter((e) => e.status === 'pending'))
-const rejectedList = computed(() => allEnrollments.value.filter((e) => e.status === 'rejected'))
-
-const filteredApprovals = computed(() => {
-  if (approvalFilter.value === 'pending') return pendingList.value
-  if (approvalFilter.value === 'rejected') return rejectedList.value
-  return allEnrollments.value
-})
 
 function getStudentName(row: CourseEnrollmentItem) {
   return row.student?.real_name || row.real_name || row.student_name || row.username || `学生#${row.student_id}`
@@ -516,12 +414,15 @@ function getStudentClass(row: CourseEnrollmentItem) {
 }
 
 async function fetchBaseUsers() {
-  const [teacherRes, studentRes] = await Promise.all([
+  const [teacherRes, studentRes, dictRes] = await Promise.all([
     listUsersApi({ role: 'teacher', page: 1, page_size: 100 }),
-    listUsersApi({ role: 'student', page: 1, page_size: 100 })
+    listUsersApi({ role: 'student', page: 1, page_size: 100 }),
+    getMajorsTreeApi()
   ])
   allTeachers.value = teacherRes.items || []
   allStudents.value = studentRes.items || []
+  dictClasses.value = dictRes.classes || []
+  dictMajorNames.value = (dictRes.majors || []).map((m) => m.name)
 }
 
 async function fetchCourses() {
@@ -615,15 +516,16 @@ async function saveTeachers() {
 }
 
 async function handleEnrollByClass() {
-  if (!selectedCourse.value || !batchClassName.value) return
+  if (!selectedCourse.value || !batchClassId.value) return
+  const targetCls = dictClasses.value.find((c) => c.id === batchClassId.value)
   enrollingByClass.value = true
   try {
     await batchEnrollCourseApi(selectedCourse.value.id, {
       mode: 'by_class',
-      class_name: batchClassName.value
+      class_id: batchClassId.value
     })
-    ElMessage.success(`已完成班级「${batchClassName.value}」批量授权`)
-    batchClassName.value = ''
+    ElMessage.success(`已完成班级「${targetCls?.name || batchClassId.value}」批量授权`)
+    batchClassId.value = undefined
     await fetchCourseEnrollments(selectedCourse.value.id)
   } finally {
     enrollingByClass.value = false
@@ -646,27 +548,12 @@ async function handleEnrollByStudents() {
   }
 }
 
-async function handleReview(row: CourseEnrollmentItem, status: 'enrolled' | 'rejected') {
-  if (!selectedCourse.value) return
-  reviewingId.value = row.id
-  try {
-    await reviewEnrollmentApi(row.id, status)
-    ElMessage.success(status === 'enrolled' ? '已通过选课申请' : '已驳回选课申请')
-    await fetchCourseEnrollments(selectedCourse.value.id)
-  } finally {
-    reviewingId.value = null
-  }
-}
-
 // Course CRUD Modal
-const presetMajors = [
-  '计算机科学与技术',
-  '软件工程',
-  '数据科学与大数据技术',
-  '人工智能',
-  '网络工程',
-  '信息安全'
-]
+const presetMajors = computed(() =>
+  dictMajorNames.value.length > 0
+    ? dictMajorNames.value
+    : ['计算机科学与技术', '软件工程', '数据科学与大数据技术', '人工智能', '网络工程', '信息安全']
+)
 const presetTags = ['编程基础', '算法', '数据库', '机器学习', '软件工程', 'Web开发', '人工智能', '系统架构']
 
 const courseDialogVisible = ref(false)
