@@ -1,0 +1,41 @@
+:root {
+  /* Academic Deep Navy & Crisp White Palette */
+  --navy-900: #102440;
+  --navy-800: #1b365d;
+  --navy-700: #244675;
+  --navy-600: #2f5a94;
+  --navy-100: #eaf0f8;
+  --navy-50: #f3f7fc;
+
+  --canvas-bg: #f5f7fa;
+  --card-bg: #ffffff;
+  --border-color: #e4e9f2;
+  --border-light: #eef2f7;
+
+  --text-primary: #1a2433;
+  --text-secondary: #4e5d78;
+  --text-muted: #8492a6;
+
+  --accent-blue: #2b6cb0;
+  --accent-teal: #0d9488;
+  --accent-amber: #d97706;
+  --accent-red: #dc2626;
+  --accent-green: #16a34a;
+
+  --sidebar-width: 248px;
+  --topbar-height: 60px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-card: 0 2px 10px rgba(27, 54, 93, 0.05), 0 1px 3px rgba(27, 54, 93, 0.04);
+  --shadow-hover: 0 8px 24px rgba(27, 54, 93, 0.1);
+
+  /* Override Element Plus primary to Academic Navy Blue */
+  --el-color-primary: #1b365d;
+  --el-color-primary-light-3: #456085;
+  --el-color-primary-light-5: #6f87a8;
+  --el-color-primary-light-7: #9cb0c9;
+  --el-color-primary-light-8: #bccbe0;
+  --el-color-primary-light-9: #eaf0f8;
+  --el-color-primary-dark-2: #142a4a;
+}

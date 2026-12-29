@@ -1,0 +1,47 @@
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+backend/.env
+frontend/.env
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+
+# Node & Frontend build artifacts
+node_modules/
+dist/
+frontend/node_modules/
+frontend/dist/
+*.local
+
+# Runtime storage & local vector DB
+uploads/*
+!uploads/.gitkeep
+backend/uploads/*
+!backend/uploads/.gitkeep
+chroma_data/
+backend/chroma_data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs & OS / IDE files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
