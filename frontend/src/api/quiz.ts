@@ -195,6 +195,17 @@ export function getAttemptDetailApi(attemptId: number) {
   })
 }
 
+export function saveQuizAttemptDraftApi(
+  attemptId: number,
+  answers: Array<{ question_id: number; answer: unknown }>
+) {
+  return request<{ attempt_id: number; saved_count: number; status: string }>({
+    url: `/quiz-attempts/${attemptId}/draft`,
+    method: 'put',
+    data: { answers }
+  })
+}
+
 export function submitQuizAttemptApi(
   attemptId: number,
   answers: Array<{ question_id: number; answer: unknown }>

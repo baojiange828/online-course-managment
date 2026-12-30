@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from app.core.exceptions import AppException, ErrorCode
 from app.core.security import create_media_token
 from app.models import User
-from app.storage.file_storage import MAX_DOCUMENT_SIZE, resolve_safe_path
+from app.storage.file_storage import MAX_DOCUMENT_SIZE, MAX_MEDIA_SIZE, resolve_safe_path
 from tests.conftest import auth_headers
 
 
@@ -282,3 +282,4 @@ def test_path_traversal_protection_and_size_limit(
     assert big_resp.status_code == 400
     assert big_resp.json()["code"] == 40002
     assert MAX_DOCUMENT_SIZE == 20 * 1024 * 1024
+    assert MAX_MEDIA_SIZE == 300 * 1024 * 1024

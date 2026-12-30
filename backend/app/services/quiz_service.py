@@ -835,8 +835,6 @@ class QuizService:
         now = datetime.now()
         if now < qz.start_at:
             raise AppException(ErrorCode.PARAM_INVALID, "测验尚未到达开始时间")
-        if now > qz.end_at:
-            raise AppException(ErrorCode.PARAM_INVALID, "测验已超过截止时间，无法开始作答")
 
         existing_atts = list(
             db.scalars(
@@ -845,12 +843,15 @@ class QuizService:
                 .order_by(QuizAttempt.attempt_no.asc())
             ).all()
         )
-        # Resume existing in-progress attempt if present
+        # Resume existing in-progress attempt first (even if time just hit 0, so client can auto-submit saved draft)
         active = next((a for a in existing_atts if a.status == "in_progress"), None)
         if active is not None:
             return QuizService._build_attempt_detail(
                 db, active, qz, include_answers_and_analysis=False
             )
+
+        if now > qz.end_at:
+            raise AppException(ErrorCode.PARAM_INVALID, "测验已超过截止时间，无法开始作答")
 
         if len(existing_atts) >= qz.max_attempts:
             raise AppException(
@@ -870,6 +871,57 @@ class QuizService:
         db.commit()
         db.refresh(att)
         return QuizService._build_attempt_detail(db, att, qz, include_answers_and_analysis=False)
+
+    @staticmethod
+    def save_quiz_attempt_draft(
+        db: Session,
+        attempt_id: int,
+        payload: QuizSubmitRequest,
+        student: User,
+    ) -> dict[str, Any]:
+        """Persist in-progress student answers as draft without grading or triggering wrong_questions."""
+        att = db.get(QuizAttempt, attempt_id)
+        if att is None:
+            raise AppException(ErrorCode.NOT_FOUND, "测验作答记录不存在")
+        if att.student_id != student.id:
+            raise AppException(ErrorCode.FORBIDDEN, "无权暂存其他同学的测验答卷")
+        if att.status != "in_progress":
+            return {"attempt_id": att.id, "saved_count": 0, "status": att.status}
+
+        valid_qids = set(
+            db.scalars(
+                select(QuizQuestion.question_id).where(QuizQuestion.quiz_id == att.quiz_id)
+            ).all()
+        )
+        existing_map = {
+            a.question_id: a
+            for a in db.scalars(
+                select(QuizAnswer).where(QuizAnswer.attempt_id == att.id)
+            ).all()
+        }
+        now = datetime.now()
+        saved = 0
+        for item in payload.answers:
+            if item.question_id not in valid_qids:
+                continue
+            existing_ans = existing_map.get(item.question_id)
+            if existing_ans is None:
+                db.add(
+                    QuizAnswer(
+                        attempt_id=att.id,
+                        question_id=item.question_id,
+                        student_answer_json=item.answer,
+                        is_correct=None,
+                        score=Decimal("0.00"),
+                    )
+                )
+            else:
+                existing_ans.student_answer_json = item.answer
+                existing_ans.updated_at = now
+            saved += 1
+
+        db.commit()
+        return {"attempt_id": att.id, "saved_count": saved, "status": att.status}
 
     @staticmethod
     def submit_quiz_attempt(

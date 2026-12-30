@@ -183,6 +183,17 @@ def get_attempt_detail(
     return ok(data)
 
 
+@router.put("/quiz-attempts/{attempt_id}/draft")
+def save_quiz_attempt_draft(
+    attempt_id: int,
+    payload: QuizSubmitRequest,
+    current_user: User = Depends(require_roles("student")),
+    db: Session = Depends(get_db),
+):
+    data = QuizService.save_quiz_attempt_draft(db, attempt_id, payload, current_user)
+    return ok(data, message="作答草稿已暂存")
+
+
 @router.post("/quiz-attempts/{attempt_id}/submit")
 def submit_quiz_attempt(
     attempt_id: int,

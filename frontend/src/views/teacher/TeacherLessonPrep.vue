@@ -8,6 +8,17 @@
         </p>
       </div>
       <div class="header-actions">
+        <el-tag v-if="hasSavedDraft" size="default" type="info" effect="plain">
+          已自动暂存本课备课内容
+        </el-tag>
+        <el-button
+          v-if="hasSavedDraft && !streaming"
+          plain
+          type="danger"
+          @click="handleClearDraft"
+        >
+          清空暂存
+        </el-button>
         <el-button
           plain
           @click="router.push(`/teacher/courses/${courseId}/resources`)"
@@ -353,6 +364,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { importLessonPrepApi, streamLessonPrepGenerate } from '@/api/ai'
+import { useAuthStore } from '@/stores/auth'
 import { useCourseContextStore } from '@/stores/courseContext'
 import type {
   DifficultyLevel,
@@ -364,6 +376,7 @@ import { downloadMarkdownFile, renderMarkdown } from '@/utils/markdown'
 
 const route = useRoute()
 const router = useRouter()
+const authStore = useAuthStore()
 const courseContext = useCourseContextStore()
 const courseId = computed(() => Number(route.params.courseId))
 
@@ -408,18 +421,166 @@ const totalEditableKps = computed(() =>
   editableData.chapters.reduce((sum, ch) => sum + (ch.knowledge_points?.length || 0), 0)
 )
 
+const hasSavedDraft = computed(
+  () =>
+    Boolean(streamMarkdown.value.trim()) ||
+    showStructuredEditor.value ||
+    editableData.chapters.length > 0
+)
+
+const restoringDraft = ref(false)
+
+function getDraftStorageKey(cid = courseId.value) {
+  const uid = authStore.user?.id ?? 'anon'
+  return `ocms_lesson_prep_draft_${uid}_${cid}`
+}
+
+function saveDraftToSession(cid = courseId.value) {
+  if (!cid || restoringDraft.value) return
+  try {
+    const payload = {
+      form: {
+        topic: form.topic,
+        objectives: form.objectives,
+        total_hours: form.total_hours,
+        total_weeks: form.total_weeks,
+        extra_requirements: form.extra_requirements
+      },
+      streamMarkdown: streamMarkdown.value,
+      streamCompleted: streamCompleted.value,
+      previewMode: previewMode.value,
+      showStructuredEditor: showStructuredEditor.value,
+      importMode: importMode.value,
+      lastImportResult: lastImportResult.value,
+      editableData: {
+        syllabus_md: editableData.syllabus_md,
+        chapters: editableData.chapters
+      }
+    }
+    sessionStorage.setItem(getDraftStorageKey(cid), JSON.stringify(payload))
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function resetLocalState() {
+  form.topic = ''
+  form.objectives = ''
+  form.total_hours = 48
+  form.total_weeks = 16
+  form.extra_requirements = ''
+  streamMarkdown.value = ''
+  streamCompleted.value = false
+  streamError.value = ''
+  previewMode.value = 'rendered'
+  showStructuredEditor.value = false
+  importMode.value = 'append'
+  lastImportResult.value = null
+  editableData.syllabus_md = ''
+  editableData.chapters = []
+}
+
+function restoreDraftFromSession(cid = courseId.value): boolean {
+  if (!cid) return false
+  restoringDraft.value = true
+  try {
+    const raw = sessionStorage.getItem(getDraftStorageKey(cid))
+    if (!raw) {
+      resetLocalState()
+      return false
+    }
+    const parsed = JSON.parse(raw) as Record<string, any>
+    if (parsed.form) {
+      form.topic = parsed.form.topic ?? ''
+      form.objectives = parsed.form.objectives ?? ''
+      form.total_hours = Number(parsed.form.total_hours) || 48
+      form.total_weeks = Number(parsed.form.total_weeks) || 16
+      form.extra_requirements = parsed.form.extra_requirements ?? ''
+    }
+    streamMarkdown.value = typeof parsed.streamMarkdown === 'string' ? parsed.streamMarkdown : ''
+    streamCompleted.value = Boolean(parsed.streamCompleted)
+    previewMode.value = parsed.previewMode === 'raw' ? 'raw' : 'rendered'
+    showStructuredEditor.value = Boolean(parsed.showStructuredEditor)
+    importMode.value = parsed.importMode === 'replace' ? 'replace' : 'append'
+    lastImportResult.value = parsed.lastImportResult ?? null
+    if (parsed.editableData) {
+      editableData.syllabus_md = typeof parsed.editableData.syllabus_md === 'string' ? parsed.editableData.syllabus_md : ''
+      editableData.chapters = Array.isArray(parsed.editableData.chapters) ? parsed.editableData.chapters : []
+    } else {
+      editableData.syllabus_md = ''
+      editableData.chapters = []
+    }
+    streamError.value = ''
+    return true
+  } catch {
+    resetLocalState()
+    return false
+  } finally {
+    nextTick(() => {
+      restoringDraft.value = false
+    })
+  }
+}
+
+async function handleClearDraft() {
+  try {
+    await ElMessageBox.confirm('确定清空当前课程暂存的智能备课内容吗？', '清空暂存', {
+      confirmButtonText: '确认清空',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    sessionStorage.removeItem(getDraftStorageKey())
+    resetLocalState()
+    prefillFromCourse()
+    ElMessage.success('已清空本课智能备课暂存内容')
+  } catch {
+    // cancelled
+  }
+}
+
 function prefillFromCourse() {
   const cur = courseContext.currentCourse
   if (!cur) return
   if (!form.topic) form.topic = cur.title || ''
   if (!form.objectives && cur.description) form.objectives = cur.description
-  if (cur.total_hours && cur.total_hours >= 4) form.total_hours = cur.total_hours
+  if (cur.total_hours && cur.total_hours >= 4 && !hasSavedDraft.value) form.total_hours = cur.total_hours
 }
 
 watch(
   () => courseContext.currentCourse,
   () => prefillFromCourse(),
   { immediate: true }
+)
+
+watch(
+  courseId,
+  (newCid, oldCid) => {
+    if (oldCid && oldCid !== newCid) {
+      saveDraftToSession(oldCid)
+    }
+    const restored = restoreDraftFromSession(newCid)
+    if (!restored) {
+      prefillFromCourse()
+    }
+  }
+)
+
+watch(
+  [
+    () => ({ ...form }),
+    streamMarkdown,
+    streamCompleted,
+    previewMode,
+    showStructuredEditor,
+    importMode,
+    lastImportResult,
+    () => editableData.syllabus_md,
+    () => editableData.chapters
+  ],
+  () => {
+    saveDraftToSession()
+  },
+  { deep: true }
 )
 
 function normalizeStructuredData(raw: unknown): LessonPrepStructuredData {
@@ -605,10 +766,14 @@ function handleExportMd() {
 }
 
 onMounted(() => {
-  prefillFromCourse()
+  const restored = restoreDraftFromSession()
+  if (!restored) {
+    prefillFromCourse()
+  }
 })
 
 onBeforeUnmount(() => {
+  saveDraftToSession()
   abortController?.abort()
 })
 </script>
@@ -616,6 +781,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .header-actions {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
 

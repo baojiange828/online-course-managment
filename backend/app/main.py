@@ -63,6 +63,9 @@ FIELD_LABELS: dict[str, str] = {
     "source_type": "笔记来源类型",
     "question_id": "题目编号",
     "student_answer_json": "学生作答",
+    "items": "题目列表",
+    "chapter_id": "所属章节",
+    "knowledge_point_id": "关联知识点",
 }
 
 

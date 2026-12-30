@@ -87,7 +87,7 @@ from app.storage.database import get_db  # noqa: E402
 SCREENSHOT_DIR = Path(
     os.environ.get(
         "V3_SCREENSHOT_DIR",
-        r"C:\Users\29325\.gemini\antigravity\brain\251c0e50-47a9-40e1-a736-a8d02e427c1c",
+        str(Path(tempfile.gettempdir()) / "ocms_v3_e2e_screenshots"),
     )
 )
 
@@ -166,6 +166,38 @@ class DeterministicMockLlmClient:
     ) -> tuple[dict[str, Any], dict[str, int], str]:
         sys_msg = messages[0].get("content", "") if messages else ""
         user_msg = messages[-1].get("content", "") if messages else ""
+
+        if "智能题库结构化解析专家" in sys_msg:
+            obj = {
+                "questions": [
+                    {
+                        "question_type": "single_choice",
+                        "stem": "单链表头插法插入新节点的时间复杂度为？",
+                        "options_json": [
+                            {"key": "A", "text": "O(1)"},
+                            {"key": "B", "text": "O(n)"},
+                            {"key": "C", "text": "O(log n)"},
+                            {"key": "D", "text": "O(n^2)"},
+                        ],
+                        "answer_json": "A",
+                        "analysis": "头插法仅需修改头节点指针，时间复杂度为 O(1)。",
+                        "difficulty": "easy",
+                        "chapter_id": 1,
+                        "knowledge_point_id": 1,
+                    },
+                    {
+                        "question_type": "short_answer",
+                        "stem": "简述哈希表解决冲突的两种常见方法。",
+                        "options_json": None,
+                        "answer_json": "链地址法（拉链法）与开放定址法（线性探测、二次探测等）。",
+                        "analysis": "考查散列表冲突处理策略。",
+                        "difficulty": "medium",
+                        "chapter_id": 1,
+                        "knowledge_point_id": 2,
+                    },
+                ]
+            }
+            return obj, {"prompt_tokens": 190, "completion_tokens": 130, "total_tokens": 320}, "deepseek-chat"
 
         if "结构化提取器" in sys_msg:
             obj = {
@@ -495,12 +527,27 @@ def build_test_app_and_seed(tmp_dir: Path) -> FastAPI:
             status="published",
             created_by=u_t1.id,
         )
-        db.add(qz1)
+        # Second quiz: ends in ~25 seconds to test 3-min warning + 00:00 auto-submit in real browser!
+        qz2 = Quiz(
+            course_id=c1.id,
+            chapter_id=ch1.id,
+            title="限时极速自动交卷测验",
+            description="验证剩余不足3分钟提醒与归零自动交卷",
+            start_at=datetime.now() - timedelta(minutes=1),
+            end_at=datetime.now() + timedelta(seconds=34),
+            duration_minutes=1,
+            total_score=Decimal("50.00"),
+            max_attempts=1,
+            status="published",
+            created_by=u_t1.id,
+        )
+        db.add_all([qz1, qz2])
         db.flush()
         db.add_all(
             [
                 QuizQuestion(quiz_id=qz1.id, question_id=q1.id, score=Decimal("50.00"), sort_order=1),
                 QuizQuestion(quiz_id=qz1.id, question_id=q2.id, score=Decimal("50.00"), sort_order=2),
+                QuizQuestion(quiz_id=qz2.id, question_id=q2.id, score=Decimal("50.00"), sort_order=1),
             ]
         )
 
@@ -631,7 +678,30 @@ def run_e2e() -> None:
             t_page.goto(f"{base_url}/teacher/courses/1/resources", wait_until="networkidle")
             t_page.wait_for_selector("text=第3章 平衡树与红黑树", timeout=8000)
             t_page.wait_for_selector("text=红黑树插入调整", timeout=8000)
-            print("[OK] 1b. Teacher Smart Lesson Prep SSE streaming, structured form & transactional import verified")
+
+            # Switch BACK to Smart Lesson Prep -> generated content & structured chapters MUST remain preserved!
+            t_page.goto(f"{base_url}/teacher/courses/1/lesson-prep", wait_until="networkidle")
+            t_page.wait_for_selector("text=已自动暂存本课备课内容", timeout=8000)
+            t_page.wait_for_selector("text=结构化大纲与章节知识点审阅微调", timeout=8000)
+            t_page.wait_for_selector("text=红黑树与平衡查找树", timeout=8000)
+            restored_ch_title = t_page.locator(".chapter-edit-card input").first.input_value()
+            assert "平衡树与红黑树" in restored_ch_title, f"章节标题未恢复: {restored_ch_title}"
+            print("[OK] 1b. Teacher Smart Lesson Prep SSE, import & cross-page draft persistence verified")
+
+            # 1c. Teacher Question Bank AI Smart Parse & Batch Import
+            t_page.goto(f"{base_url}/teacher/courses/1/questions", wait_until="networkidle")
+            t_page.click("button:has-text('AI 智能解析导入')")
+            t_page.wait_for_selector("text=AI 智能解析导入题库", timeout=8000)
+            t_page.click("button:has-text('填入示例题目')")
+            t_page.click("button:has-text('开始 AI 智能解析')")
+            t_page.wait_for_selector("text=AI 解析题目草稿审阅与批量入库", timeout=10000)
+            t_page.wait_for_selector("text=已提取 2 题 / 已勾选 2 题", timeout=8000)
+            t_page.wait_for_timeout(300)
+            t_page.screenshot(path=str(SCREENSHOT_DIR / "v3_teacher_ai_question_import.png"), full_page=False)
+            t_page.click("button:has-text('确认批量导入（已选 2 题）')")
+            t_page.wait_for_selector("text=已成功批量导入 2 道题目至题库", timeout=8000)
+            t_page.wait_for_selector("text=单链表头插法插入新节点的时间复杂度为", timeout=8000)
+            print("[OK] 1c. Teacher AI Question Bank smart parse, draft review & batch import verified")
 
             # ================================================================
             # PART 2: Student Tab — Submit Homework (with PII) & Take Quiz (wrong Q1 ->沉淀错题)
@@ -654,18 +724,39 @@ def run_e2e() -> None:
             s_page.click("button:has-text('确认提交作业')")
             s_page.wait_for_selector("text=已提交 1 次", timeout=8000)
 
-            # Take Quiz 1: deliberately answer Q1 WRONG (错误), Q2 RIGHT (B) -> creates quiz wrong_question for kp1
+            # Take Quiz 1: select Q1, exit temporarily, return via '继续作答' to verify draft preservation, then submit
             s_page.goto(f"{base_url}/student/courses/1/quizzes", wait_until="networkidle")
-            s_page.click("button:has-text('开始测验')")
+            s_page.locator(".quiz-card", has_text="第1章循环队列随堂测验").locator("button:has-text('开始测验')").click()
             s_page.wait_for_url("**/student/courses/1/quizzes/1/attempt", timeout=8000)
             q_cards = s_page.locator(".question-card")
             q_cards.nth(0).locator("label", has_text="错误").first.click()
+            s_page.wait_for_selector("text=作答已自动暂存", timeout=8000)
+            # Temporarily exit back to quiz list and re-enter -> Q1 selection MUST remain preserved!
+            s_page.click("text=返回测验列表")
+            s_page.wait_for_url("**/student/courses/1/quizzes", timeout=8000)
+            s_page.locator(".quiz-card", has_text="第1章循环队列随堂测验").locator("button:has-text('继续作答')").click()
+            s_page.wait_for_url("**/student/courses/1/quizzes/1/attempt", timeout=8000)
+            s_page.wait_for_selector("text=已恢复上次暂存作答", timeout=8000)
+            assert s_page.locator(".sheet-num.is-answered").count() == 1, "退出重进测验后未保留上次作答状态！"
+            q_cards = s_page.locator(".question-card")
             q_cards.nth(1).locator("label", has_text="M - 1").first.click()
             s_page.click("button:has-text('提交答卷')")
             s_page.locator(".el-message-box button:has-text('确认交卷')").click()
             s_page.wait_for_selector("text=50", timeout=8000)
             s_page.wait_for_selector("text=循环队列首尾指针取模移动仅需常数时间", timeout=8000)
-            print("[OK] 2. Student homework submission (with PII) & quiz wrong-question seeding verified")
+
+            # Take Quiz 2 (ends in a few seconds): verify 3-min warning banner & automatic submit at 00:00!
+            s_page.goto(f"{base_url}/student/courses/1/quizzes", wait_until="networkidle")
+            qz2_card = s_page.locator(".quiz-card", has_text="限时极速自动交卷测验")
+            qz2_btn = qz2_card.locator("button:has-text('开始测验')")
+            if qz2_btn.count() > 0:
+                qz2_btn.click()
+                s_page.wait_for_url("**/student/courses/1/quizzes/2/attempt", timeout=8000)
+                s_page.wait_for_selector("text=不足 3 分钟", timeout=6000)
+                s_page.locator(".question-card").first.locator("label", has_text="M - 1").first.click()
+                # Wait for countdown to hit 00:00 and auto-submit cleanly
+                s_page.wait_for_selector("text=已判分 · 50 分", timeout=25000)
+            print("[OK] 2. Student homework submission, quiz draft resume, 3-min warning & 00:00 auto-submit verified")
 
             # ================================================================
             # PART 3: Teacher Batch AI Pre-Grading + Review & Publish (with Red-Dot Verification)

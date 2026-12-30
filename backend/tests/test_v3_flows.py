@@ -1088,3 +1088,195 @@ def test_qa_audit_fixes_replace_guard_natural_rag_and_chapter_sync(
     assert not c2_disk_path.exists()
     assert vector_retriever.get_chunks_by_filter(course_id=ids["c2"]) == []
 
+
+# ---------------------------------------------------------------------------
+# 7. Teacher AI Question Bank Smart Parse (DOCX/PDF/Text) & Atomic Batch Import
+# ---------------------------------------------------------------------------
+def test_ai_question_bank_parse_and_batch_import(
+    client: TestClient,
+    seeded_users: dict[str, User],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    fake_llm = FakeLlmClient()
+    ids, tch1_h = _setup_two_courses(client, seeded_users)
+    stu1_h = auth_headers(client, "220101", "Student@123")
+
+    fake_llm.json_response = {
+        "questions": [
+            {
+                "question_type": "单选题",
+                "stem": "红黑树根节点必须是什么颜色？",
+                "options_json": [
+                    {"key": "A", "text": "红色"},
+                    {"key": "B", "text": "黑色"},
+                    {"key": "C", "text": "任意颜色"},
+                ],
+                "answer_json": "B",
+                "analysis": "红黑树性质 2 规定根节点必为黑色。",
+                "difficulty": "简单",
+                "chapter_id": ids["ch1"],
+                "knowledge_point_id": ids["kp1"],
+            },
+            {
+                "question_type": "multi_choice",
+                "stem": "关于二叉堆的说法，哪些正确？",
+                "options_json": ["A. 是完全二叉树", "B. 适合实现优先队列", "C. 查找任意元素为O(1)"],
+                "answer_json": ["A", "B"],
+                "analysis": "二叉堆基于完全二叉树，适合优先队列。",
+                "difficulty": "medium",
+                "chapter_id": ids["ch1"],
+                "knowledge_point_id": ids["kp2"],
+            },
+            {
+                "question_type": "判断题",
+                "stem": "红黑树任意路径上黑高相同。",
+                "answer_json": True,
+                "analysis": "红黑树性质 5。",
+                "difficulty": "easy",
+                "chapter_id": ids["ch1"],
+                "knowledge_point_id": ids["kp1"],
+            },
+            {
+                "question_type": "简答题",
+                "stem": "简述红黑树相比 AVL 树的优势。",
+                "answer_json": "红黑树通过放宽平衡条件减少插入删除时的旋转次数，综合写性能更优。",
+                "analysis": "考查平衡树取舍。",
+                "difficulty": "hard",
+                "chapter_id": ids["ch1"],
+                "knowledge_point_id": ids["kp1"],
+            },
+        ]
+    }
+    monkeypatch.setattr(ai_svc_mod, "llm_client", fake_llm)
+
+    # Student forbidden -> 40301
+    r_stu = client.post(
+        f"/api/v1/courses/{ids['c1']}/questions/ai-parse",
+        headers=stu1_h,
+        data={"raw_text": "1. 测试题"},
+    )
+    assert r_stu.status_code == 403
+
+    # Empty input -> 40001
+    r_empty = client.post(
+        f"/api/v1/courses/{ids['c1']}/questions/ai-parse",
+        headers=tch1_h,
+        data={"raw_text": "   "},
+    )
+    assert r_empty.status_code == 400
+    assert r_empty.json()["code"] == 40001
+
+    # Invalid file extension -> 40002
+    r_bad_ext = client.post(
+        f"/api/v1/courses/{ids['c1']}/questions/ai-parse",
+        headers=tch1_h,
+        files={"file": ("virus.exe", b"MZ123", "application/octet-stream")},
+    )
+    assert r_bad_ext.status_code == 400
+    assert r_bad_ext.json()["code"] == 40002
+
+    # Scanned blank PDF without pasted text -> 40001 friendly hint
+    r_scan = client.post(
+        f"/api/v1/courses/{ids['c1']}/questions/ai-parse",
+        headers=tch1_h,
+        files={"file": ("scan.pdf", _make_blank_pdf_bytes(), "application/pdf")},
+    )
+    assert r_scan.status_code == 400
+    assert "扫描版" in r_scan.json()["message"]
+
+    # Parse valid DOCX + pasted text containing PII -> masks PII & returns 4 normalized drafts (does NOT insert yet!)
+    docx_bytes = _make_docx_bytes(
+        "数据结构期末试卷",
+        "出卷联系手机 13800138000，邮箱 teacher@edu.cn。1. 红黑树根节点颜色？2. 二叉堆性质？",
+    )
+    r_parse = client.post(
+        f"/api/v1/courses/{ids['c1']}/questions/ai-parse",
+        headers=tch1_h,
+        data={"raw_text": "3. 红黑树黑高相同吗？\n4. 简述红黑树优势。", "max_questions": "10"},
+        files={
+            "file": (
+                "exam.docx",
+                docx_bytes,
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        },
+    )
+    assert r_parse.status_code == 200, r_parse.text
+    p_data = r_parse.json()["data"]
+    assert p_data["total_parsed"] == 4
+    assert p_data["is_truncated"] is False
+    assert "已脱敏" in p_data["pii_masked_summary"]
+    assert len(p_data["items"]) == 4
+    assert p_data["items"][0]["question_type"] == "single_choice"
+    assert p_data["items"][1]["question_type"] == "multi_choice"
+    assert p_data["items"][1]["options_json"][0] == {"key": "A", "text": "是完全二叉树"}
+    assert p_data["items"][2]["question_type"] == "true_false"
+    assert p_data["items"][2]["answer_json"] is True
+    assert p_data["items"][3]["question_type"] == "short_answer"
+
+    # Verify PII was stripped from LLM prompt
+    prompt_str = json.dumps(fake_llm.json_calls[-1], ensure_ascii=False)
+    assert "13800138000" not in prompt_str
+    assert "teacher@edu.cn" not in prompt_str
+
+    # Ensure parse did NOT write into question_bank before teacher confirms
+    before_list = client.get(f"/api/v1/courses/{ids['c1']}/questions", headers=tch1_h).json()["data"]
+    assert before_list["total"] == 0
+
+    # Batch import invalid item -> atomic rejection with item index
+    bad_imp = client.post(
+        f"/api/v1/courses/{ids['c1']}/questions/batch-import",
+        headers=tch1_h,
+        json={
+            "items": [
+                {
+                    "chapter_id": ids["ch1"],
+                    "knowledge_point_id": ids["kp1"],
+                    "question_type": "single_choice",
+                    "stem": "合法题",
+                    "options_json": [{"key": "A", "text": "1"}, {"key": "B", "text": "2"}],
+                    "answer_json": "A",
+                    "difficulty": "easy",
+                },
+                {
+                    "chapter_id": ids["ch1"],
+                    "knowledge_point_id": ids["kp1"],
+                    "question_type": "single_choice",
+                    "stem": "非法答案题",
+                    "options_json": [{"key": "A", "text": "1"}, {"key": "B", "text": "2"}],
+                    "answer_json": "Z",
+                    "difficulty": "easy",
+                },
+            ]
+        },
+    )
+    assert bad_imp.status_code == 400
+    assert "第 2 题" in bad_imp.json()["message"]
+    assert client.get(f"/api/v1/courses/{ids['c1']}/questions", headers=tch1_h).json()["data"]["total"] == 0
+
+    # Batch import all 4 parsed drafts -> succeeds atomically
+    imp_payload = [
+        {
+            "chapter_id": it["chapter_id"],
+            "knowledge_point_id": it["knowledge_point_id"],
+            "question_type": it["question_type"],
+            "stem": it["stem"],
+            "options_json": it["options_json"],
+            "answer_json": it["answer_json"],
+            "analysis": it["analysis"],
+            "difficulty": it["difficulty"],
+        }
+        for it in p_data["items"]
+    ]
+    r_imp = client.post(
+        f"/api/v1/courses/{ids['c1']}/questions/batch-import",
+        headers=tch1_h,
+        json={"items": imp_payload},
+    )
+    assert r_imp.status_code == 200, r_imp.text
+    assert r_imp.json()["data"]["imported_count"] == 4
+    assert len(r_imp.json()["data"]["question_ids"]) == 4
+
+    after_list = client.get(f"/api/v1/courses/{ids['c1']}/questions", headers=tch1_h).json()["data"]
+    assert after_list["total"] == 4
+

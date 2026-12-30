@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,7 @@ from app.schemas.ai import (
     NoteFromAiRequest,
     NoteUpdateRequest,
     PracticeCheckRequest,
+    QuestionBatchImportRequest,
 )
 from app.schemas.common import ok
 from app.storage.database import get_db
@@ -50,6 +51,42 @@ def import_lesson_prep(
 ):
     data = AiTeachingService.import_lesson_prep(db, current_user, course_id, req)
     return ok(data, message="备课大纲与章节知识点导入成功")
+
+
+# ------------------------- Teacher AI Question Bank Import -------------------------
+@router.post("/courses/{course_id}/questions/ai-parse")
+async def ai_parse_questions(
+    course_id: int,
+    raw_text: str | None = Form(default=None),
+    file: UploadFile | None = File(default=None),
+    default_chapter_id: int | None = Form(default=None),
+    default_knowledge_point_id: int | None = Form(default=None),
+    max_questions: int = Form(default=30, ge=1, le=50),
+    current_user: User = Depends(require_roles("teacher", "admin")),
+    db: Session = Depends(get_db),
+):
+    res = await AiTeachingService.parse_questions_with_ai(
+        db,
+        current_user,
+        course_id,
+        raw_text=raw_text,
+        file=file,
+        default_chapter_id=default_chapter_id,
+        default_knowledge_point_id=default_knowledge_point_id,
+        max_questions=max_questions,
+    )
+    return ok(res.model_dump(), message=f"AI 成功解析出 {res.total_parsed} 道题目，请核对后批量入库")
+
+
+@router.post("/courses/{course_id}/questions/batch-import")
+def batch_import_questions(
+    course_id: int,
+    req: QuestionBatchImportRequest,
+    current_user: User = Depends(require_roles("teacher", "admin")),
+    db: Session = Depends(get_db),
+):
+    res = AiTeachingService.batch_import_questions(db, current_user, course_id, req)
+    return ok(res.model_dump(), message=f"成功批量导入 {res.imported_count} 道题目至题库")
 
 
 # ------------------------- Teacher Smart Grading -------------------------

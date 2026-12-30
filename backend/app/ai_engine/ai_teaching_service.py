@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import json
 import re
+import tempfile
 from collections.abc import AsyncIterator
 from datetime import datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
+from fastapi import UploadFile
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
@@ -30,6 +33,8 @@ from app.schemas.ai import (
     AiGradingLlmOutput,
     AiGradingRecordBrief,
     AiMessageResponse,
+    AiParsedQuestionDraft,
+    AiQuestionParseResponse,
     AiSessionCreateRequest,
     AiSessionResponse,
     AiTutorQaRequest,
@@ -43,13 +48,23 @@ from app.schemas.ai import (
     NoteResponse,
     NoteUpdateRequest,
     PracticeCheckRequest,
+    QuestionBatchImportRequest,
+    QuestionBatchImportResponse,
     ResourceIndexResponse,
 )
-from app.services.quiz_service import _evaluate_objective_answer
+from app.services.quiz_service import (
+    _evaluate_objective_answer,
+    _normalize_multi_answer,
+    _normalize_single_answer,
+    _validate_question_payload,
+)
 from app.storage.file_storage import (
+    HOMEWORK_ATTACHMENT_EXTENSIONS,
+    MAX_DOCUMENT_SIZE,
     delete_stored_file,
     extract_text_from_homework_file,
     resolve_safe_path,
+    sanitize_display_filename,
 )
 
 
@@ -2047,3 +2062,443 @@ class AiTeachingService:
                 )
 
         return _stream()
+
+    # ------------------------------------------------------------------
+    # 6. Teacher AI Question Bank Parsing & Atomic Batch Import
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _normalize_question_type_alias(raw_type: Any) -> str:
+        s = str(raw_type or "single_choice").strip().lower()
+        mapping = {
+            "single_choice": "single_choice",
+            "single": "single_choice",
+            "单选题": "single_choice",
+            "单选": "single_choice",
+            "选择题": "single_choice",
+            "multi_choice": "multi_choice",
+            "multiple_choice": "multi_choice",
+            "multi": "multi_choice",
+            "多选题": "multi_choice",
+            "多选": "multi_choice",
+            "true_false": "true_false",
+            "judge": "true_false",
+            "boolean": "true_false",
+            "判断题": "true_false",
+            "判断": "true_false",
+            "short_answer": "short_answer",
+            "essay": "short_answer",
+            "qa": "short_answer",
+            "简答题": "short_answer",
+            "简答": "short_answer",
+            "问答题": "short_answer",
+            "计算题": "short_answer",
+            "填空题": "short_answer",
+        }
+        return mapping.get(s, "single_choice")
+
+    @staticmethod
+    def _normalize_difficulty_alias(raw_diff: Any) -> str:
+        s = str(raw_diff or "medium").strip().lower()
+        mapping = {
+            "easy": "easy",
+            "简单": "easy",
+            "基础": "easy",
+            "易": "easy",
+            "medium": "medium",
+            "中等": "medium",
+            "中": "medium",
+            "hard": "hard",
+            "困难": "hard",
+            "进阶": "hard",
+            "难": "hard",
+        }
+        return mapping.get(s, "medium")
+
+    @staticmethod
+    def _normalize_choice_options(raw_opts: Any) -> list[dict[str, str]]:
+        cleaned: list[dict[str, str]] = []
+        if isinstance(raw_opts, dict):
+            for idx, (k, v) in enumerate(raw_opts.items()):
+                key = str(k or chr(65 + idx)).strip().upper()[:10]
+                text = str(v or "").strip()
+                if text:
+                    cleaned.append({"key": key, "text": text})
+        elif isinstance(raw_opts, list):
+            for idx, item in enumerate(raw_opts):
+                default_key = chr(65 + idx)
+                if isinstance(item, dict):
+                    key = str(item.get("key") or item.get("label") or default_key).strip().upper()[:10]
+                    text = str(item.get("text") or item.get("content") or item.get("value") or "").strip()
+                else:
+                    s = str(item or "").strip()
+                    m = re.match(r"^([A-Za-z])[\.、:：\)\s]+(.*)$", s)
+                    if m:
+                        key = m.group(1).upper()
+                        text = m.group(2).strip()
+                    else:
+                        key = default_key
+                        text = s
+                text = re.sub(rf"^{re.escape(key)}[\.、:：\)]\s*", "", text).strip()
+                if text:
+                    cleaned.append({"key": key, "text": text})
+        seen: set[str] = set()
+        final_opts: list[dict[str, str]] = []
+        for idx, opt in enumerate(cleaned[:6]):
+            k = opt["key"] if opt["key"] not in seen else chr(65 + idx)
+            seen.add(k)
+            final_opts.append({"key": k, "text": opt["text"]})
+        return final_opts
+
+    @staticmethod
+    async def parse_questions_with_ai(
+        db: Session,
+        teacher: User,
+        course_id: int,
+        *,
+        raw_text: str | None = None,
+        file: UploadFile | None = None,
+        default_chapter_id: int | None = None,
+        default_knowledge_point_id: int | None = None,
+        max_questions: int = 30,
+    ) -> AiQuestionParseResponse:
+        course = verify_course_access(db, teacher, course_id, require_manage=True)
+
+        chapters = list(
+            db.scalars(
+                select(Chapter)
+                .where(Chapter.course_id == course_id)
+                .order_by(Chapter.sort_order.asc(), Chapter.id.asc())
+            ).all()
+        )
+        kps = list(
+            db.scalars(
+                select(KnowledgePoint)
+                .where(KnowledgePoint.course_id == course_id)
+                .order_by(KnowledgePoint.chapter_id.asc(), KnowledgePoint.sort_order.asc(), KnowledgePoint.id.asc())
+            ).all()
+        )
+        ch_map = {c.id: c for c in chapters}
+        kp_map = {k.id: k for k in kps}
+        kps_by_ch: dict[int, list[KnowledgePoint]] = {}
+        for k in kps:
+            kps_by_ch.setdefault(k.chapter_id, []).append(k)
+
+        if default_chapter_id is not None and default_chapter_id not in ch_map:
+            raise AppException(ErrorCode.PARAM_INVALID, "指定的默认章节不属于当前课程")
+        if default_knowledge_point_id is not None:
+            if default_knowledge_point_id not in kp_map:
+                raise AppException(ErrorCode.PARAM_INVALID, "指定的默认知识点不属于当前课程")
+            if default_chapter_id is None:
+                default_chapter_id = kp_map[default_knowledge_point_id].chapter_id
+
+        file_text = ""
+        source_name = "粘贴题目文本"
+        global_warnings: list[str] = []
+
+        if file is not None and file.filename:
+            display_name = sanitize_display_filename(file.filename)
+            ext = Path(display_name).suffix.lower()
+            if ext not in HOMEWORK_ATTACHMENT_EXTENSIONS:
+                raise AppException(
+                    ErrorCode.FILE_INVALID,
+                    f"暂不支持 '{ext or '未知'}' 格式试卷解析，请上传 DOCX、PDF、TXT 或 MD 文件",
+                )
+            raw_bytes = await file.read()
+            if len(raw_bytes) > MAX_DOCUMENT_SIZE:
+                raise AppException(ErrorCode.FILE_INVALID, "上传试卷文件不能超过 20MB")
+            if not raw_bytes:
+                raise AppException(ErrorCode.PARAM_INVALID, "上传的试卷文件为空")
+
+            source_name = display_name
+            with tempfile.TemporaryDirectory(prefix="ocms_qparse_") as tmp_dir:
+                tmp_path = Path(tmp_dir) / f"upload{ext}"
+                tmp_path.write_bytes(raw_bytes)
+                parsed_doc = DocumentParser.parse_resource(
+                    file_path=tmp_path,
+                    file_name=display_name,
+                    resource_type="handout",
+                    chunk_size=4000,
+                    chunk_overlap=0,
+                )
+                if parsed_doc.is_scanned_pdf:
+                    if not (raw_text and raw_text.strip()):
+                        raise AppException(
+                            ErrorCode.PARAM_INVALID,
+                            "检测到扫描版纯图片 PDF，无法直接提取题目文本，请上传可选中文本的 PDF/DOCX/TXT 或直接粘贴题目文本",
+                        )
+                    global_warnings.append("上传的 PDF 为扫描件无法提取文字，本次仅解析您粘贴的文本内容。")
+                elif parsed_doc.chunks:
+                    file_text = "\n\n".join(c.text for c in parsed_doc.chunks).strip()
+                elif parsed_doc.error_message and not (raw_text and raw_text.strip()):
+                    raise AppException(ErrorCode.PARAM_INVALID, parsed_doc.error_message)
+
+        pasted = (raw_text or "").strip()
+        if file_text and pasted:
+            combined_text = f"{file_text}\n\n---\n\n{pasted}"
+            source_name = f"{source_name} + 粘贴文本"
+        else:
+            combined_text = file_text or pasted
+
+        if not combined_text.strip():
+            raise AppException(ErrorCode.PARAM_INVALID, "请上传试卷文档（DOCX/PDF/TXT/MD）或粘贴原始题目文本")
+
+        extracted_char_count = len(combined_text)
+        parse_max_chars = 12000
+        truncated_text, is_truncated = truncate_head_tail(combined_text, max_chars=parse_max_chars)
+        if is_truncated:
+            global_warnings.append(
+                f"输入试卷文本超过 {parse_max_chars} 字符，已执行头尾保留截断，建议将超长试卷分批导入以免漏题。"
+            )
+
+        mask_res = PiiMasker.mask(truncated_text)
+        safe_text = mask_res.masked_text
+
+        catalog_lines: list[str] = []
+        for c in chapters:
+            c_kps = kps_by_ch.get(c.id, [])
+            kp_desc = "、".join(f"{k.id}:{k.name}" for k in c_kps) if c_kps else "（暂无知识点）"
+            catalog_lines.append(f"- 章节ID {c.id}《{c.title}》 -> 知识点：[{kp_desc}]")
+        catalog_str = "\n".join(catalog_lines) if catalog_lines else "（当前课程尚未配置章节与知识点）"
+
+        system_prompt = (
+            f"你是高校课程《{course.title}》的智能题库结构化解析专家。"
+            "请从用户提供的原始试卷或习题文本中提取题目，严格输出 JSON 对象，格式如下：\n"
+            "{\n"
+            '  "questions": [\n'
+            "    {\n"
+            '      "question_type": "single_choice|multi_choice|true_false|short_answer",\n'
+            '      "stem": "完整清晰的题干（去除原题号如 1. 或 (1)）",\n'
+            '      "options_json": [{"key": "A", "text": "选项内容"}],\n'
+            '      "answer_json": "单选题为单个大写字母如A；多选题为字母数组如[\"A\",\"B\"]；判断题为布尔值true/false；简答题为参考答案文本",\n'
+            '      "analysis": "题目解析或考点说明（原文本无解析时可简明补充）",\n'
+            '      "difficulty": "easy|medium|hard",\n'
+            '      "chapter_id": 匹配的最佳章节ID或null,\n'
+            '      "knowledge_point_id": 匹配的最佳知识点ID或null\n'
+            "    }\n"
+            "  ]\n"
+            "}\n"
+            f"约束要求：\n"
+            f"1. 最多提取 {max_questions} 道题；判断题 options_json 置 null 或标准正确/错误项，简答题 options_json 置 null。\n"
+            "2. 仅从以下本课程已有章节与知识点 ID 中选择最匹配的归属（不要编造不存在的 ID）：\n"
+            f"{catalog_str}\n"
+            "3. 若原文本未明确给出某道题的答案，仍请尽力给出参考答案并在解析中注明“AI 推测答案，请教师核对”。"
+        )
+        user_prompt = f"请将以下原始试卷/习题文本解析为标准题库 JSON：\n\n{safe_text}"
+
+        raw_obj, _usage, _model = await llm_client.generate_json(
+            [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=0.15,
+            max_tokens=4000,
+        )
+
+        raw_items = raw_obj.get("questions") if isinstance(raw_obj, dict) else None
+        if not isinstance(raw_items, list):
+            if isinstance(raw_obj, dict) and isinstance(raw_obj.get("items"), list):
+                raw_items = raw_obj["items"]
+            else:
+                raise AppException(
+                    ErrorCode.AI_SERVICE_UNAVAILABLE,
+                    "AI 未能识别出有效的题目列表，请检查输入文本是否包含题目内容后重试",
+                )
+
+        fallback_kp: KnowledgePoint | None = (
+            kp_map.get(default_knowledge_point_id)
+            if default_knowledge_point_id is not None
+            else (kps_by_ch.get(default_chapter_id, [None])[0] if default_chapter_id else (kps[0] if kps else None))
+        )
+        fallback_ch_id: int | None = (
+            default_chapter_id
+            if default_chapter_id is not None
+            else (fallback_kp.chapter_id if fallback_kp is not None else (chapters[0].id if chapters else None))
+        )
+        if not chapters or not kps:
+            global_warnings.append("当前课程尚未配置完整的章节或知识点，请先前往「章节与资源」创建后再执行入库。")
+
+        drafts: list[AiParsedQuestionDraft] = []
+        for raw_q in raw_items[:max_questions]:
+            if not isinstance(raw_q, dict):
+                continue
+            stem = str(raw_q.get("stem") or raw_q.get("question") or "").strip()
+            if not stem:
+                continue
+
+            q_type = AiTeachingService._normalize_question_type_alias(raw_q.get("question_type") or raw_q.get("type"))
+            diff = AiTeachingService._normalize_difficulty_alias(raw_q.get("difficulty"))
+            analysis = str(raw_q.get("analysis") or raw_q.get("explanation") or "").strip()
+            item_warnings: list[str] = []
+
+            ai_kp_id = raw_q.get("knowledge_point_id")
+            ai_ch_id = raw_q.get("chapter_id")
+            resolved_kp_id: int | None = None
+            resolved_ch_id: int | None = None
+
+            try:
+                if ai_kp_id is not None and int(ai_kp_id) in kp_map:
+                    resolved_kp_id = int(ai_kp_id)
+                    resolved_ch_id = kp_map[resolved_kp_id].chapter_id
+            except (TypeError, ValueError):
+                pass
+
+            if resolved_kp_id is None:
+                try:
+                    if ai_ch_id is not None and int(ai_ch_id) in ch_map:
+                        resolved_ch_id = int(ai_ch_id)
+                        ch_kps = kps_by_ch.get(resolved_ch_id, [])
+                        if ch_kps:
+                            resolved_kp_id = ch_kps[0].id
+                except (TypeError, ValueError):
+                    pass
+
+            if resolved_kp_id is None and fallback_kp is not None:
+                resolved_kp_id = fallback_kp.id
+                resolved_ch_id = fallback_kp.chapter_id
+            elif resolved_ch_id is None:
+                resolved_ch_id = fallback_ch_id
+
+            if resolved_ch_id is None or resolved_kp_id is None:
+                item_warnings.append("未匹配到所属章节或知识点，入库前请手动指定")
+
+            raw_ans = raw_q.get("answer_json")
+            if raw_ans is None:
+                raw_ans = raw_q.get("answer")
+
+            options_json: list[dict[str, Any]] | None = None
+            answer_json: Any = None
+
+            if q_type in ("single_choice", "multi_choice"):
+                opts = AiTeachingService._normalize_choice_options(raw_q.get("options_json") or raw_q.get("options"))
+                if len(opts) < 2:
+                    opts = opts + [{"key": chr(65 + i), "text": ""} for i in range(len(opts), 4)]
+                    item_warnings.append("选择题选项不足 2 项，请补全选项内容")
+                options_json = opts
+                valid_keys = [o["key"] for o in opts]
+                if q_type == "single_choice":
+                    ans_k = _normalize_single_answer(raw_ans)
+                    if ans_k in valid_keys:
+                        answer_json = ans_k
+                    else:
+                        answer_json = valid_keys[0] if valid_keys else "A"
+                        item_warnings.append("未识别到有效单选标准答案，已暂选首项，请核对")
+                else:
+                    ans_set = sorted(k for k in _normalize_multi_answer(raw_ans) if k in valid_keys)
+                    if ans_set:
+                        answer_json = ans_set
+                    else:
+                        answer_json = valid_keys[:2] if len(valid_keys) >= 2 else valid_keys
+                        item_warnings.append("未识别到有效多选标准答案，请核对勾选")
+            elif q_type == "true_false":
+                options_json = [
+                    {"key": "true", "text": "正确"},
+                    {"key": "false", "text": "错误"},
+                ]
+                norm_bool = _normalize_single_answer(raw_ans)
+                if norm_bool in ("true", "false"):
+                    answer_json = norm_bool == "true"
+                else:
+                    answer_json = True
+                    item_warnings.append("未识别到明确判断题答案，已暂设「正确」，请核对")
+            else:
+                options_json = None
+                ans_text = (
+                    str(raw_ans.get("answer", "")).strip()
+                    if isinstance(raw_ans, dict)
+                    else str(raw_ans or "").strip()
+                )
+                answer_json = ans_text
+                if not ans_text:
+                    item_warnings.append("简答题缺少参考答案，入库前请补充")
+
+            drafts.append(
+                AiParsedQuestionDraft(
+                    chapter_id=resolved_ch_id,
+                    chapter_title=ch_map[resolved_ch_id].title if resolved_ch_id in ch_map else None,
+                    knowledge_point_id=resolved_kp_id,
+                    knowledge_point_name=kp_map[resolved_kp_id].name if resolved_kp_id in kp_map else None,
+                    question_type=q_type,  # type: ignore[arg-type]
+                    stem=stem,
+                    options_json=options_json,
+                    answer_json=answer_json,
+                    analysis=analysis,
+                    difficulty=diff,  # type: ignore[arg-type]
+                    warnings=item_warnings,
+                )
+            )
+
+        if not drafts:
+            raise AppException(
+                ErrorCode.PARAM_INVALID,
+                "未从输入内容中解析出有效题目，请确认文档或文本中包含清晰题干后重试",
+            )
+
+        return AiQuestionParseResponse(
+            course_id=course_id,
+            source_name=source_name,
+            extracted_char_count=extracted_char_count,
+            is_truncated=is_truncated,
+            pii_masked_summary=mask_res.summary_text,
+            total_parsed=len(drafts),
+            warnings=global_warnings,
+            items=drafts,
+        )
+
+    @staticmethod
+    def batch_import_questions(
+        db: Session,
+        teacher: User,
+        course_id: int,
+        req: QuestionBatchImportRequest,
+    ) -> QuestionBatchImportResponse:
+        verify_course_access(db, teacher, course_id, require_manage=True)
+
+        valid_chapters = {
+            c.id: c
+            for c in db.scalars(select(Chapter).where(Chapter.course_id == course_id)).all()
+        }
+        valid_kps = {
+            k.id: k
+            for k in db.scalars(select(KnowledgePoint).where(KnowledgePoint.course_id == course_id)).all()
+        }
+
+        created_rows: list[Question] = []
+        for idx, item in enumerate(req.items, start=1):
+            if item.chapter_id not in valid_chapters:
+                raise AppException(ErrorCode.PARAM_INVALID, f"第 {idx} 题所选章节不属于当前课程")
+            kp = valid_kps.get(item.knowledge_point_id)
+            if kp is None:
+                raise AppException(ErrorCode.PARAM_INVALID, f"第 {idx} 题所选知识点不属于当前课程")
+            try:
+                clean_opts, clean_ans = _validate_question_payload(
+                    item.question_type,
+                    item.options_json,
+                    item.answer_json,
+                )
+            except AppException as exc:
+                raise AppException(exc.code, f"第 {idx} 题：{exc.message}") from exc
+
+            q = Question(
+                course_id=course_id,
+                chapter_id=item.chapter_id,
+                knowledge_point_id=item.knowledge_point_id,
+                question_type=item.question_type,
+                stem=item.stem.strip(),
+                options_json=clean_opts,
+                answer_json=clean_ans,
+                analysis=(item.analysis or "").strip() or None,
+                difficulty=item.difficulty,
+                created_by=teacher.id,
+            )
+            created_rows.append(q)
+
+        db.add_all(created_rows)
+        db.commit()
+        for q in created_rows:
+            db.refresh(q)
+
+        return QuestionBatchImportResponse(
+            course_id=course_id,
+            imported_count=len(created_rows),
+            question_ids=[q.id for q in created_rows],
+        )

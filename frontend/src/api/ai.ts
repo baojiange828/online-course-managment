@@ -3,12 +3,15 @@ import { streamSse, type SseCitationSource, type SseDonePayload, type SseErrorPa
 import type {
   AiChatMessageItem,
   AiChatSessionItem,
+  AiQuestionParseResponse,
   BatchAiGradingResponse,
   LessonPrepImportResponse,
   LessonPrepStructuredData,
   PaginatedData,
   PracticeCheckResponse,
   PracticeQuestionItem,
+  QuestionBatchImportPayloadItem,
+  QuestionBatchImportResponse,
   StudyNoteItem,
   StudyNoteSourceType,
   WrongQuestionsDiagnosisResponse
@@ -68,6 +71,26 @@ export function batchAiGradingApi(homeworkId: number, submissionIds: number[]) {
     method: 'POST',
     data: { homework_id: homeworkId, submission_ids: submissionIds },
     timeout: 180000
+  })
+}
+
+// ==================== Teacher: AI Question Bank Parse & Batch Import ====================
+export function aiParseQuestionsApi(courseId: number, formData: FormData) {
+  return request<AiQuestionParseResponse>({
+    url: `/courses/${courseId}/questions/ai-parse`,
+    method: 'POST',
+    data: formData,
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 120000
+  })
+}
+
+export function batchImportQuestionsApi(courseId: number, items: QuestionBatchImportPayloadItem[]) {
+  return request<QuestionBatchImportResponse>({
+    url: `/courses/${courseId}/questions/batch-import`,
+    method: 'POST',
+    data: { items },
+    timeout: 60000
   })
 }
 

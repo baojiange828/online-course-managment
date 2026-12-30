@@ -903,3 +903,46 @@ export interface PracticeCheckResponse {
   is_mastered: boolean
   wrong_count?: number
 }
+
+// ==================== V3.0+: AI Question Bank Smart Import ====================
+export interface AiParsedQuestionDraft {
+  chapter_id?: number | null
+  chapter_title?: string | null
+  knowledge_point_id?: number | null
+  knowledge_point_name?: string | null
+  question_type: QuestionType
+  stem: string
+  options_json?: QuestionOptionItem[] | null
+  answer_json: unknown
+  analysis: string
+  difficulty: DifficultyLevel
+  warnings: string[]
+}
+
+export interface AiQuestionParseResponse {
+  course_id: number
+  source_name: string
+  extracted_char_count: number
+  is_truncated: boolean
+  pii_masked_summary: string
+  total_parsed: number
+  warnings: string[]
+  items: AiParsedQuestionDraft[]
+}
+
+export interface QuestionBatchImportPayloadItem {
+  chapter_id: number
+  knowledge_point_id: number
+  question_type: QuestionType
+  stem: string
+  options_json?: QuestionOptionItem[] | null
+  answer_json: unknown
+  analysis?: string | null
+  difficulty: DifficultyLevel
+}
+
+export interface QuestionBatchImportResponse {
+  course_id: number
+  imported_count: number
+  question_ids: number[]
+}

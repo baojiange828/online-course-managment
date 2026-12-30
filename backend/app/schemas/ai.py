@@ -319,6 +319,61 @@ class NoteResponse(BaseModel):
     updated_at: datetime
 
 
+# -------------------- AI Question Bank Parse & Batch Import --------------------
+class AiParsedQuestionDraft(BaseModel):
+    chapter_id: int | None = None
+    chapter_title: str | None = None
+    knowledge_point_id: int | None = None
+    knowledge_point_name: str | None = None
+    question_type: Literal["single_choice", "multi_choice", "true_false", "short_answer"] = "single_choice"
+    stem: str = Field(..., min_length=1)
+    options_json: list[dict[str, Any]] | None = None
+    answer_json: Any = None
+    analysis: str = ""
+    difficulty: Literal["easy", "medium", "hard"] = "medium"
+    warnings: list[str] = Field(default_factory=list)
+
+
+class AiQuestionParseResponse(BaseModel):
+    course_id: int
+    source_name: str
+    extracted_char_count: int
+    is_truncated: bool = False
+    pii_masked_summary: str = "未检出敏感个人信息"
+    total_parsed: int
+    warnings: list[str] = Field(default_factory=list)
+    items: list[AiParsedQuestionDraft] = Field(default_factory=list)
+
+
+class QuestionBatchImportItem(BaseModel):
+    chapter_id: int = Field(..., ge=1)
+    knowledge_point_id: int = Field(..., ge=1)
+    question_type: Literal["single_choice", "multi_choice", "true_false", "short_answer"]
+    stem: str = Field(..., min_length=1)
+    options_json: list[dict[str, Any]] | None = None
+    answer_json: Any
+    analysis: str | None = None
+    difficulty: Literal["easy", "medium", "hard"] = "medium"
+
+    @field_validator("stem")
+    @classmethod
+    def strip_import_stem(cls, v: str) -> str:
+        s = v.strip()
+        if not s:
+            raise ValueError("题干内容不能为空")
+        return s
+
+
+class QuestionBatchImportRequest(BaseModel):
+    items: list[QuestionBatchImportItem] = Field(..., min_length=1, max_length=100)
+
+
+class QuestionBatchImportResponse(BaseModel):
+    course_id: int
+    imported_count: int
+    question_ids: list[int] = Field(default_factory=list)
+
+
 # -------------------- Wrong Question Practice --------------------
 class PracticeCheckRequest(BaseModel):
     question_id: int = Field(..., ge=1)

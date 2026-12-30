@@ -14,15 +14,28 @@
       </div>
 
       <div class="exam-right">
-        <div v-if="attempt.status === 'in_progress'" class="timer-pill" :class="{ urgent: remainingSec <= 300 }">
-          <el-icon><Timer /></el-icon>
-          <span>剩余时间：{{ formattedCountdown }}</span>
+        <div v-if="attempt.status === 'in_progress'" class="timer-group">
+          <span v-if="draftSavedHint" class="draft-saved-tag">{{ draftSavedHint }}</span>
+          <div class="timer-pill" :class="{ urgent: remainingSec <= 180 }">
+            <el-icon><Timer /></el-icon>
+            <span>剩余时间：{{ formattedCountdown }}</span>
+          </div>
         </div>
         <el-tag v-else :type="attempt.status === 'graded' ? 'success' : 'warning'" size="large" effect="dark">
           {{ attempt.status === 'graded' ? `已判分 · ${attempt.total_score} 分` : `已交卷 · 客观分 ${attempt.objective_score} 分` }}
         </el-tag>
       </div>
     </div>
+
+    <!-- 3-Minute Countdown Warning Banner -->
+    <el-alert
+      v-if="attempt && attempt.status === 'in_progress' && remainingSec > 0 && remainingSec <= 180"
+      type="warning"
+      show-icon
+      :closable="false"
+      class="countdown-warning-banner"
+      :title="`距离测验结束仅剩 ${formattedCountdown}（不足 3 分钟），倒计时归零时系统将自动提交答卷，请尽快检查并交卷！`"
+    />
 
     <!-- Exam Body: Left Questions + Right Answer Sheet -->
     <div v-if="attempt" class="exam-layout">
@@ -179,25 +192,201 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { startQuizAttemptApi, submitQuizAttemptApi } from '@/api/quiz'
+import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
+import { saveQuizAttemptDraftApi, startQuizAttemptApi, submitQuizAttemptApi } from '@/api/quiz'
+import { useAuthStore } from '@/stores/auth'
 import type { QuestionType, QuizAttemptDetail, QuizAttemptQuestion } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
+const authStore = useAuthStore()
 const courseId = computed(() => Number(route.params.courseId))
 const quizId = computed(() => Number(route.params.quizId))
+
+const THREE_MIN_WARN_SECONDS = 180
 
 const loading = ref(false)
 const submitting = ref(false)
 const attempt = ref<QuizAttemptDetail | null>(null)
 const remainingSec = ref(0)
+const draftSavedHint = ref('')
 const answers = reactive<Record<number, any>>({})
+
 let timer: number | null = null
+let draftSaveTimer: number | null = null
+let deadlineTs = 0
+let threeMinWarned = false
+let hydratingAnswers = false
 
 const isSubmitted = computed(() => attempt.value !== null && attempt.value.status !== 'in_progress')
+
+function getDraftKey(attemptId: number) {
+  const uid = authStore.user?.id ?? 'anon'
+  return `ocms_quiz_attempt_draft_${uid}_${attemptId}`
+}
+
+function readLocalDraft(attemptId: number): Record<string, any> | null {
+  try {
+    const raw = sessionStorage.getItem(getDraftKey(attemptId))
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function writeLocalDraft(attemptId: number) {
+  try {
+    const snapshot: Record<string, any> = {}
+    Object.keys(answers).forEach((k) => {
+      snapshot[k] = answers[Number(k)]
+    })
+    sessionStorage.setItem(getDraftKey(attemptId), JSON.stringify(snapshot))
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearLocalDraft(attemptId: number) {
+  try {
+    sessionStorage.removeItem(getDraftKey(attemptId))
+  } catch {
+    // ignore
+  }
+}
+
+function hasNonEmptyAnswer(val: any, qType: QuestionType): boolean {
+  if (qType === 'multi_choice') return Array.isArray(val) && val.length > 0
+  if (qType === 'true_false') return val === true || val === false
+  return val !== null && val !== undefined && String(val).trim() !== ''
+}
+
+function buildAnswersPayload() {
+  if (!attempt.value) return []
+  return attempt.value.questions.map((q) => ({
+    question_id: q.question_id,
+    answer: answers[q.question_id] ?? null
+  }))
+}
+
+async function syncDraftToServer() {
+  if (!attempt.value || attempt.value.status !== 'in_progress' || submitting.value) return
+  try {
+    await saveQuizAttemptDraftApi(attempt.value.id, buildAnswersPayload())
+    draftSavedHint.value = '作答已自动暂存'
+  } catch {
+    // local sessionStorage copy is already preserved
+  }
+}
+
+function scheduleDraftSave() {
+  if (!attempt.value || attempt.value.status !== 'in_progress' || hydratingAnswers) return
+  writeLocalDraft(attempt.value.id)
+  draftSavedHint.value = '作答已自动暂存'
+  if (draftSaveTimer !== null) {
+    window.clearTimeout(draftSaveTimer)
+  }
+  draftSaveTimer = window.setTimeout(() => {
+    draftSaveTimer = null
+    syncDraftToServer()
+  }, 600)
+}
+
+function initAnswersFromAttempt(att: QuizAttemptDetail) {
+  hydratingAnswers = true
+  try {
+    Object.keys(answers).forEach((k) => {
+      delete answers[Number(k)]
+    })
+    const localDraft = att.status === 'in_progress' ? readLocalDraft(att.id) : null
+    att.questions.forEach((q) => {
+      const localVal = localDraft ? localDraft[String(q.question_id)] : undefined
+      if (att.status === 'in_progress' && hasNonEmptyAnswer(localVal, q.question_type)) {
+        answers[q.question_id] = localVal
+      } else if (q.student_answer_json !== null && q.student_answer_json !== undefined) {
+        answers[q.question_id] = q.student_answer_json
+      } else if (q.question_type === 'multi_choice') {
+        answers[q.question_id] = []
+      } else if (q.question_type === 'true_false') {
+        answers[q.question_id] = undefined
+      } else {
+        answers[q.question_id] = ''
+      }
+    })
+    if (att.status === 'in_progress') {
+      const restoredAny = att.questions.some((q) => hasNonEmptyAnswer(answers[q.question_id], q.question_type))
+      if (restoredAny) {
+        draftSavedHint.value = '已恢复上次暂存作答'
+      }
+    }
+  } finally {
+    nextTick(() => {
+      hydratingAnswers = false
+    })
+  }
+}
+
+function checkThreeMinuteWarning() {
+  if (
+    !threeMinWarned &&
+    attempt.value?.status === 'in_progress' &&
+    remainingSec.value > 0 &&
+    remainingSec.value <= THREE_MIN_WARN_SECONDS
+  ) {
+    threeMinWarned = true
+    ElNotification.warning({
+      title: '测验剩余时间提醒',
+      message: `距离本场测验自动交卷仅剩 ${formattedCountdown.value}（不足 3 分钟），请抓紧检查并及时提交！`,
+      duration: 8000
+    })
+  }
+}
+
+function tickCountdown() {
+  if (!attempt.value || attempt.value.status !== 'in_progress' || submitting.value) return
+  const left = Math.max(0, Math.ceil((deadlineTs - Date.now()) / 1000))
+  remainingSec.value = left
+  if (left <= 0) {
+    if (timer !== null) {
+      window.clearInterval(timer)
+      timer = null
+    }
+    try {
+      ElMessageBox.close()
+    } catch {
+      // no open dialog
+    }
+    doSubmit(true)
+    return
+  }
+  checkThreeMinuteWarning()
+}
+
+function handleVisibilityChange() {
+  if (document.visibilityState === 'visible') {
+    tickCountdown()
+  } else if (attempt.value?.status === 'in_progress') {
+    writeLocalDraft(attempt.value.id)
+    syncDraftToServer()
+  }
+}
+
+function handlePageHide() {
+  if (attempt.value?.status === 'in_progress') {
+    writeLocalDraft(attempt.value.id)
+  }
+}
+
+watch(
+  answers,
+  () => {
+    scheduleDraftSave()
+  },
+  { deep: true }
+)
 
 const formattedCountdown = computed(() => {
   const s = Math.max(0, remainingSec.value)
@@ -240,42 +429,41 @@ function formatAnswer(val: unknown, t: QuestionType) {
   return String(val)
 }
 
-function initAnswersFromAttempt(att: QuizAttemptDetail) {
-  att.questions.forEach((q) => {
-    if (q.student_answer_json !== null && q.student_answer_json !== undefined) {
-      answers[q.question_id] = q.student_answer_json
-    } else if (q.question_type === 'multi_choice') {
-      answers[q.question_id] = []
-    } else if (q.question_type === 'true_false') {
-      answers[q.question_id] = undefined
-    } else {
-      answers[q.question_id] = ''
-    }
-  })
-}
-
 function scrollToQuestion(qid: number) {
   document.getElementById(`q-anchor-${qid}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
 
 async function doSubmit(auto = false) {
   if (!attempt.value || submitting.value || isSubmitted.value) return
+  if (draftSaveTimer !== null) {
+    window.clearTimeout(draftSaveTimer)
+    draftSaveTimer = null
+  }
   submitting.value = true
   try {
-    const payload = attempt.value.questions.map((q) => ({
-      question_id: q.question_id,
-      answer: answers[q.question_id] ?? null
-    }))
-    const res = await submitQuizAttemptApi(attempt.value.id, payload)
+    const attemptId = attempt.value.id
+    const res = await submitQuizAttemptApi(attemptId, buildAnswersPayload())
     attempt.value = res
+    clearLocalDraft(attemptId)
+    draftSavedHint.value = ''
     initAnswersFromAttempt(res)
     if (timer !== null) {
       window.clearInterval(timer)
       timer = null
     }
+    if (auto) {
+      ElNotification.info({
+        title: '已自动交卷',
+        message:
+          res.status === 'graded'
+            ? `答题时间已到，系统已自动为您提交答卷，最终得分：${res.total_score} 分`
+            : `答题时间已到，系统已自动为您提交答卷，客观题得分：${res.objective_score} 分`,
+        duration: 6000
+      })
+    }
     ElMessage.success(
       auto
-        ? '答题时间已到，系统已自动交卷'
+        ? '答题时间已到，系统已自动为您提交答卷'
         : res.status === 'graded'
           ? `交卷成功！最终得分：${res.total_score} 分`
           : `交卷成功！客观题得分：${res.objective_score} 分，简答题待教师评阅`
@@ -307,20 +495,20 @@ async function confirmAndSubmit() {
 async function startAttempt() {
   if (!quizId.value) return
   loading.value = true
+  threeMinWarned = false
   try {
     const att = await startQuizAttemptApi(quizId.value)
     attempt.value = att
-    remainingSec.value = att.remaining_seconds
+    remainingSec.value = Math.max(0, att.remaining_seconds)
+    deadlineTs = Date.now() + remainingSec.value * 1000
     initAnswersFromAttempt(att)
     if (att.status === 'in_progress') {
-      timer = window.setInterval(() => {
-        if (remainingSec.value > 0) {
-          remainingSec.value -= 1
-          if (remainingSec.value === 0) {
-            doSubmit(true)
-          }
-        }
-      }, 1000)
+      if (remainingSec.value <= 0) {
+        await doSubmit(true)
+        return
+      }
+      checkThreeMinuteWarning()
+      timer = window.setInterval(tickCountdown, 1000)
     }
   } catch {
     router.replace(`/student/courses/${courseId.value}/quizzes`)
@@ -329,9 +517,21 @@ async function startAttempt() {
   }
 }
 
-onMounted(startAttempt)
+onMounted(() => {
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  window.addEventListener('pagehide', handlePageHide)
+  startAttempt()
+})
+
 onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
+  window.removeEventListener('pagehide', handlePageHide)
   if (timer !== null) window.clearInterval(timer)
+  if (draftSaveTimer !== null) window.clearTimeout(draftSaveTimer)
+  if (attempt.value && attempt.value.status === 'in_progress' && !submitting.value) {
+    writeLocalDraft(attempt.value.id)
+    saveQuizAttemptDraftApi(attempt.value.id, buildAnswersPayload()).catch(() => {})
+  }
 })
 </script>
 
@@ -364,6 +564,27 @@ onBeforeUnmount(() => {
 .exam-meta {
   font-size: 13px;
   color: var(--text-muted);
+}
+
+.timer-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.draft-saved-tag {
+  font-size: 12.5px;
+  color: #047857;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-weight: 500;
+}
+
+.countdown-warning-banner {
+  margin-bottom: 16px;
 }
 
 .timer-pill {

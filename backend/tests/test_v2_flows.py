@@ -338,6 +338,31 @@ def test_quiz_bank_auto_grading_subjective_wrong_questions_and_stats(client: Tes
     assert att["status"] == "in_progress"
     assert all("answer_json" not in q for q in att["questions"])
 
+    # 4b. Save draft answers (must persist across resume without prematurely triggering wrong_questions)
+    r_draft_ans = client.put(
+        f"/api/v1/quiz-attempts/{att['id']}/draft",
+        headers=s1_h,
+        json={
+            "answers": [
+                {"question_id": q1["id"], "answer": "B"},
+                {"question_id": q2["id"], "answer": ["A", "C"]},
+                {"question_id": q4["id"], "answer": "草稿中的简答题答案"},
+            ]
+        },
+    )
+    assert r_draft_ans.status_code == 200
+    assert r_draft_ans.json()["data"]["saved_count"] == 3
+
+    resumed = client.post(f"/api/v1/quizzes/{quiz['id']}/attempts", headers=s1_h).json()["data"]
+    assert resumed["id"] == att["id"]
+    resumed_map = {q["question_id"]: q["student_answer_json"] for q in resumed["questions"]}
+    assert resumed_map[q1["id"]] == "B"
+    assert resumed_map[q2["id"]] == ["A", "C"]
+    assert resumed_map[q4["id"]] == "草稿中的简答题答案"
+    # Draft must NOT create wrong_questions before actual submit
+    my_g_before = client.get(f"/api/v1/courses/{ctx['course_id']}/grades/my", headers=s1_h).json()["data"]
+    assert len(my_g_before["wrong_questions"]) == 0
+
     # 5. Student submits: q1 right (25), q2 wrong (0 -> wrong_questions), q3 right (20), q4 short answer
     sub_res = client.post(
         f"/api/v1/quiz-attempts/{att['id']}/submit",

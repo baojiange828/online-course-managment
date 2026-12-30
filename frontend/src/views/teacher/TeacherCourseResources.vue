@@ -345,7 +345,7 @@
           </el-select>
         </el-form-item>
 
-        <el-form-item label="上传文件（文档 ≤ 20MB，音视频 ≤ 200MB）" required>
+        <el-form-item label="上传文件（文档 ≤ 20MB，音视频 ≤ 300MB）" required>
           <el-upload
             ref="uploadWidgetRef"
             :auto-upload="false"
@@ -917,6 +917,15 @@ async function submitUpload() {
   if (!valid) return
   if (!selectedFile.value) {
     ElMessage.warning('请先选择要上传的文件')
+    return
+  }
+  const lowerName = selectedFile.value.name.toLowerCase()
+  const isMediaFile = ['.mp4', '.webm', '.mov', '.mkv', '.mp3', '.wav', '.m4a', '.ogg', '.aac'].some(
+    (ext) => lowerName.endsWith(ext)
+  )
+  const maxBytes = isMediaFile ? 300 * 1024 * 1024 : 20 * 1024 * 1024
+  if (selectedFile.value.size > maxBytes) {
+    ElMessage.warning(`文件大小超出限制（${isMediaFile ? '音视频上限 300MB' : '文档上限 20MB'}）`)
     return
   }
 

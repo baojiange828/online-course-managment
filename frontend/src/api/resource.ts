@@ -29,7 +29,7 @@ export function uploadCourseResourceApi(courseId: number, formData: FormData) {
     url: `/courses/${courseId}/resources`,
     method: 'POST',
     data: formData,
-    timeout: 120000
+    timeout: 300000
   })
 }
 
