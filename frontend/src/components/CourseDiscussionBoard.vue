@@ -171,95 +171,35 @@
           </div>
 
           <div v-if="activeTopic.replies.length" class="reply-thread-list">
-            <div v-for="rep in activeTopic.replies" :key="rep.id" class="reply-card">
-              <div class="reply-head">
-                <div class="reply-author">
-                  <strong>{{ rep.author_name }}</strong>
-                  <el-tag
-                    v-if="rep.author_role === 'teacher'"
-                    type="warning"
-                    size="small"
-                    effect="dark"
-                  >
-                    任课教师
-                  </el-tag>
-                  <span class="time-sub">{{ formatDateTime(rep.created_at) }}</span>
-                </div>
-                <div class="reply-ops">
-                  <el-button link type="primary" size="small" @click="setReplyTarget(rep)">
-                    回复
-                  </el-button>
-                  <el-button
-                    v-if="canManage || rep.author_id === auth.user?.id"
-                    link
-                    type="danger"
-                    size="small"
-                    @click="handleDeleteReply(rep.id)"
-                  >
-                    删除
-                  </el-button>
-                </div>
-              </div>
-              <div class="reply-body">{{ rep.content }}</div>
-
-              <!-- Nested Children Replies -->
-              <div v-if="rep.children?.length" class="nested-replies">
-                <div v-for="child in rep.children" :key="child.id" class="nested-item">
-                  <div class="reply-head">
-                    <div class="reply-author">
-                      <strong>{{ child.author_name }}</strong>
-                      <el-tag
-                        v-if="child.author_role === 'teacher'"
-                        type="warning"
-                        size="small"
-                        effect="light"
-                      >
-                        教师
-                      </el-tag>
-                      <span v-if="child.parent_author_name" class="reply-to">
-                        回复 @{{ child.parent_author_name }}
-                      </span>
-                      <span class="time-sub">{{ formatDateTime(child.created_at) }}</span>
-                    </div>
-                    <div class="reply-ops">
-                      <el-button link type="primary" size="small" @click="setReplyTarget(child)">
-                        回复
-                      </el-button>
-                      <el-button
-                        v-if="canManage || child.author_id === auth.user?.id"
-                        link
-                        type="danger"
-                        size="small"
-                        @click="handleDeleteReply(child.id)"
-                      >
-                        删除
-                      </el-button>
-                    </div>
-                  </div>
-                  <div class="reply-body">{{ child.content }}</div>
-                </div>
-              </div>
-            </div>
+            <DiscussionReplyNode
+              v-for="rep in activeTopic.replies"
+              :key="rep.id"
+              :node="rep"
+              :depth="0"
+              :can-manage="canManage"
+              :current-user-id="auth.user?.id"
+              :active-reply-id="activeReplyId"
+              :sending="sendingReply"
+              @set-active-reply="(id: number | null) => (activeReplyId = id)"
+              @submit-reply="submitNestedReply"
+              @delete-reply="handleDeleteReply"
+            />
           </div>
           <el-empty v-else description="暂无回复，发表第一条见解吧" :image-size="68" />
         </div>
 
-        <!-- Reply Composer -->
-        <div ref="composerRef" class="reply-composer">
-          <div v-if="replyTarget" class="reply-target-bar">
-            <span>正在回复 <strong>@{{ replyTarget.author_name }}</strong></span>
-            <el-button link type="info" size="small" @click="replyTarget = null">取消引用</el-button>
-          </div>
+        <!-- Top-level Reply Composer -->
+        <div class="reply-composer">
+          <div class="composer-label">发表主楼评论（如需回复某条具体评论，请直接点击该评论右侧「回复」）</div>
           <el-input
-            ref="replyInputRef"
             v-model="replyContent"
             type="textarea"
             :rows="3"
-            :placeholder="replyTarget ? `回复 @${replyTarget.author_name}...` : '输入您的回复内容...'"
+            placeholder="输入您对该主题的观点或解答..."
           />
           <div class="composer-footer">
-            <el-button type="primary" :loading="sendingReply" @click="submitReply">
-              发送回复
+            <el-button type="primary" :loading="sendingReply" @click="submitTopReply">
+              发表评论
             </el-button>
           </div>
         </div>
@@ -269,7 +209,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { listCourseChaptersApi } from '@/api/course'
@@ -282,10 +222,10 @@ import {
   getTopicDetailApi,
   updateTopicApi
 } from '@/api/discussion'
+import DiscussionReplyNode from '@/components/DiscussionReplyNode.vue'
 import { useAuthStore } from '@/stores/auth'
 import type {
   ChapterNode,
-  DiscussionReplyItem,
   DiscussionTopicDetail,
   DiscussionTopicItem
 } from '@/types'
@@ -335,11 +275,9 @@ const topicRules: FormRules = {
 const drawerVisible = ref(false)
 const drawerLoading = ref(false)
 const activeTopic = ref<DiscussionTopicDetail | null>(null)
-const replyTarget = ref<DiscussionReplyItem | null>(null)
+const activeReplyId = ref<number | null>(null)
 const replyContent = ref('')
 const sendingReply = ref(false)
-const composerRef = ref<HTMLElement | null>(null)
-const replyInputRef = ref<{ focus?: () => void } | null>(null)
 
 async function loadChapters() {
   if (!courseId.value) return
@@ -442,7 +380,7 @@ async function handleDeleteTopic(t: DiscussionTopicItem) {
 async function openTopicDrawer(topicId: number) {
   drawerVisible.value = true
   drawerLoading.value = true
-  replyTarget.value = null
+  activeReplyId.value = null
   replyContent.value = ''
   try {
     activeTopic.value = await getTopicDetailApi(topicId)
@@ -451,28 +389,35 @@ async function openTopicDrawer(topicId: number) {
   }
 }
 
-function setReplyTarget(rep: DiscussionReplyItem) {
-  replyTarget.value = rep
-  nextTick(() => {
-    composerRef.value?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-    replyInputRef.value?.focus?.()
-  })
-}
-
-async function submitReply() {
+async function submitTopReply() {
   if (!activeTopic.value) return
   if (!replyContent.value.trim()) {
-    ElMessage.warning('请输入回复内容')
+    ElMessage.warning('请输入评论内容')
     return
   }
   sendingReply.value = true
   try {
     activeTopic.value = await createReplyApi(activeTopic.value.id, {
-      parent_reply_id: replyTarget.value?.id ?? null,
+      parent_reply_id: null,
       content: replyContent.value.trim()
     })
     replyContent.value = ''
-    replyTarget.value = null
+    ElMessage.success('评论已发表')
+    await loadTopics()
+  } finally {
+    sendingReply.value = false
+  }
+}
+
+async function submitNestedReply(payload: { parentId: number; content: string }) {
+  if (!activeTopic.value) return
+  sendingReply.value = true
+  try {
+    activeTopic.value = await createReplyApi(activeTopic.value.id, {
+      parent_reply_id: payload.parentId,
+      content: payload.content
+    })
+    activeReplyId.value = null
     ElMessage.success('回复已发送')
     await loadTopics()
   } finally {
@@ -708,6 +653,12 @@ onMounted(() => {
 .reply-composer {
   padding-top: 14px;
   border-top: 1px solid var(--border-light);
+}
+
+.composer-label {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
 }
 
 .reply-target-bar {

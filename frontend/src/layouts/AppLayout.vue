@@ -58,7 +58,14 @@
           >
             <el-icon class="nav-icon"><component :is="item.icon" /></el-icon>
             <span class="nav-label">{{ item.label }}</span>
-            <span v-if="item.badge" class="nav-badge">{{ item.badge }}</span>
+            <span
+              v-if="item.alertCount && item.alertCount > 0"
+              class="nav-alert-dot"
+              :title="`有 ${item.alertCount} 项待处理`"
+            >
+              {{ item.alertCount > 99 ? '99+' : item.alertCount }}
+            </span>
+            <span v-else-if="item.badge" class="nav-badge">{{ item.badge }}</span>
           </router-link>
         </nav>
       </template>
@@ -231,10 +238,10 @@ const courseId = computed<number | null>(() => {
 })
 
 watch(
-  [isCourseContext, courseId],
+  [isCourseContext, courseId, () => route.fullPath],
   ([inCtx, cid]) => {
     if (inCtx && cid) {
-      courseContext.loadCourse(cid).catch(() => {
+      courseContext.loadCourse(cid, true).catch(() => {
         // Error toast handled by interceptor
       })
     } else if (!inCtx) {
@@ -285,23 +292,24 @@ const globalMenuItems = computed(() => {
 const courseMenuItems = computed(() => {
   const cid = courseId.value
   if (!cid) return []
+  const cur = courseContext.currentCourse
   if (auth.role === 'teacher') {
     return [
-      { key: 'resources', to: `/teacher/courses/${cid}/resources`, label: '章节与资源', icon: 'FolderOpened', badge: '' },
-      { key: 'enrollments', to: `/teacher/courses/${cid}/enrollments`, label: '选课申请审批', icon: 'Finished', badge: '' },
-      { key: 'homeworks', to: `/teacher/courses/${cid}/homeworks`, label: '作业与智能评阅', icon: 'EditPen', badge: '' },
-      { key: 'quizzes', to: `/teacher/courses/${cid}/quizzes`, label: '题库与测验', icon: 'DocumentChecked', badge: '' },
-      { key: 'discussions', to: `/teacher/courses/${cid}/discussions`, label: '课程讨论管理', icon: 'ChatDotRound', badge: '' },
-      { key: 'lesson-prep', to: `/teacher/courses/${cid}/lesson-prep`, label: '智能备课', icon: 'MagicStick', badge: 'V3' }
+      { key: 'resources', to: `/teacher/courses/${cid}/resources`, label: '章节与资源', icon: 'FolderOpened', badge: '', alertCount: 0 },
+      { key: 'enrollments', to: `/teacher/courses/${cid}/enrollments`, label: '选课申请审批', icon: 'Finished', badge: '', alertCount: cur?.pending_enrollment_count || 0 },
+      { key: 'homeworks', to: `/teacher/courses/${cid}/homeworks`, label: '作业与智能评阅', icon: 'EditPen', badge: '', alertCount: cur?.pending_grading_count || 0 },
+      { key: 'quizzes', to: `/teacher/courses/${cid}/quizzes`, label: '题库与测验', icon: 'DocumentChecked', badge: '', alertCount: 0 },
+      { key: 'discussions', to: `/teacher/courses/${cid}/discussions`, label: '课程讨论管理', icon: 'ChatDotRound', badge: '', alertCount: 0 },
+      { key: 'lesson-prep', to: `/teacher/courses/${cid}/lesson-prep`, label: '智能备课', icon: 'MagicStick', badge: 'V3', alertCount: 0 }
     ]
   }
   return [
-    { key: 'resources', to: `/student/courses/${cid}/resources`, label: '教学资源', icon: 'FolderOpened', badge: '' },
-    { key: 'homeworks', to: `/student/courses/${cid}/homeworks`, label: '课程作业', icon: 'EditPen', badge: '' },
-    { key: 'quizzes', to: `/student/courses/${cid}/quizzes`, label: '在线测验与成绩', icon: 'DocumentChecked', badge: '' },
-    { key: 'discussions', to: `/student/courses/${cid}/discussions`, label: '课程主题讨论', icon: 'ChatDotRound', badge: '' },
-    { key: 'ai-tutor', to: `/student/courses/${cid}/ai-tutor`, label: 'AI导学与笔记', icon: 'ChatLineRound', badge: 'V3' },
-    { key: 'wrong-questions', to: `/student/courses/${cid}/wrong-questions`, label: '错题靶向练习', icon: 'Aim', badge: 'V3' }
+    { key: 'resources', to: `/student/courses/${cid}/resources`, label: '教学资源', icon: 'FolderOpened', badge: '', alertCount: 0 },
+    { key: 'homeworks', to: `/student/courses/${cid}/homeworks`, label: '课程作业', icon: 'EditPen', badge: '', alertCount: cur?.pending_homework_count || 0 },
+    { key: 'quizzes', to: `/student/courses/${cid}/quizzes`, label: '在线测验与成绩', icon: 'DocumentChecked', badge: '', alertCount: 0 },
+    { key: 'discussions', to: `/student/courses/${cid}/discussions`, label: '课程主题讨论', icon: 'ChatDotRound', badge: '', alertCount: 0 },
+    { key: 'ai-tutor', to: `/student/courses/${cid}/ai-tutor`, label: 'AI导学与笔记', icon: 'ChatLineRound', badge: 'V3', alertCount: 0 },
+    { key: 'wrong-questions', to: `/student/courses/${cid}/wrong-questions`, label: '错题靶向练习', icon: 'Aim', badge: 'V3', alertCount: 0 }
   ]
 })
 
@@ -580,6 +588,23 @@ async function handleUserCommand(command: string) {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.14);
   color: rgba(255, 255, 255, 0.85);
+}
+
+.nav-alert-dot {
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.28);
+  flex-shrink: 0;
 }
 
 .nav-item.is-active .nav-badge {

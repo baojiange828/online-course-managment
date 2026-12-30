@@ -119,7 +119,9 @@ def test_homework_full_lifecycle_resubmit_overdue_zip_and_grade(client: TestClie
         },
     ).json()["data"]
 
-    # 2. Student1 sees both in pending list; active is urgent, overdue is overdue
+    # 2. Student1 sees both in pending list and course detail pending_homework_count == 2
+    course_before = client.get(f"/api/v1/courses/{ctx['course_id']}", headers=s1_h).json()["data"]
+    assert course_before["pending_homework_count"] == 2
     pending = client.get("/api/v1/homeworks/pending", headers=s1_h).json()["data"]["items"]
     assert len(pending) == 2
     p_map = {p["homework_id"]: p for p in pending}
@@ -155,6 +157,8 @@ def test_homework_full_lifecycle_resubmit_overdue_zip_and_grade(client: TestClie
     assert r_sub1.status_code == 200, r_sub1.text
     assert r_sub1.json()["data"]["submit_count"] == 1
     assert r_sub1.json()["data"]["attachment_name"] == "answer_v1.txt"
+    course_after_sub = client.get(f"/api/v1/courses/{ctx['course_id']}", headers=s1_h).json()["data"]
+    assert course_after_sub["pending_homework_count"] == 1
 
     r_sub2 = client.post(
         f"/api/v1/homeworks/{hw_active['id']}/submissions",
@@ -286,14 +290,20 @@ def test_quiz_bank_auto_grading_subjective_wrong_questions_and_stats(client: Tes
         },
     ).json()["data"]
 
-    # 2. Auto-preview check
+    # 2. Auto-preview check (supports knowledge_point_ids + difficulty without requiring question_type)
     preview = client.post(
         f"/api/v1/courses/{ctx['course_id']}/quizzes/auto-preview",
         headers=t1_h,
         json={
             "auto_rules": [
                 {"question_type": "single_choice", "count": 1, "score_per_question": 25},
-                {"question_type": "true_false", "count": 1, "score_per_question": 25},
+                {
+                    "question_type": None,
+                    "count": 1,
+                    "score_per_question": 25,
+                    "difficulty": "medium",
+                    "knowledge_point_ids": [ctx["kp2_id"]],
+                },
             ]
         },
     )
@@ -374,6 +384,7 @@ def test_quiz_bank_auto_grading_subjective_wrong_questions_and_stats(client: Tes
     assert my_g["final_score"] == 70.0
     assert len(my_g["wrong_questions"]) == 1
     assert my_g["wrong_questions"][0]["question_id"] == q2["id"]
+    assert my_g["wrong_questions"][0]["difficulty"] == "medium"
 
     # 9. Teacher grade stats + CSV & XLSX export
     stats = client.get(f"/api/v1/courses/{ctx['course_id']}/grades/stats", headers=t1_h).json()["data"]
@@ -428,7 +439,7 @@ def test_discussion_topics_nested_replies_and_teacher_moderation(client: TestCli
     assert r_pin.status_code == 200
     assert r_pin.json()["data"]["is_pinned"] is True
 
-    # 4. Teacher replies & student2 writes nested reply
+    # 4. Teacher replies (level 1), student2 replies to teacher (level 2), student1 replies to student2 (level 3)
     r1 = client.post(
         f"/api/v1/topics/{topic_id}/replies",
         headers=t1_h,
@@ -445,12 +456,23 @@ def test_discussion_topics_nested_replies_and_teacher_moderation(client: TestCli
     assert r2["reply_count"] == 2
     assert len(r2["replies"]) == 1
     assert len(r2["replies"][0]["children"]) == 1
+    level2_id = r2["replies"][0]["children"][0]["id"]
     assert r2["replies"][0]["children"][0]["parent_author_name"] == "张教授"
 
-    # 5. Student2 deletes own reply -> reply_count drops to 1
-    child_id = r2["replies"][0]["children"][0]["id"]
-    r_del_rep = client.delete(f"/api/v1/replies/{child_id}", headers=s2_h)
-    assert r_del_rep.status_code == 200
+    r3 = client.post(
+        f"/api/v1/topics/{topic_id}/replies",
+        headers=s1_h,
+        json={"parent_reply_id": level2_id, "content": "同感，我也卡在这里很久！"},
+    ).json()["data"]
+    assert r3["reply_count"] == 3
+    assert r3["replies"][0]["descendant_count"] == 2
+    assert len(r3["replies"][0]["children"][0]["children"]) == 1
+    assert r3["replies"][0]["children"][0]["children"][0]["parent_author_name"] == "陈小红"
+
+    # 5. Student1 deletes own level-3 reply, then Student2 deletes level-2 reply -> reply_count drops to 1
+    level3_id = r3["replies"][0]["children"][0]["children"][0]["id"]
+    assert client.delete(f"/api/v1/replies/{level3_id}", headers=s1_h).status_code == 200
+    assert client.delete(f"/api/v1/replies/{level2_id}", headers=s2_h).status_code == 200
     detail = client.get(f"/api/v1/topics/{topic_id}", headers=s1_h).json()["data"]
     assert detail["reply_count"] == 1
 

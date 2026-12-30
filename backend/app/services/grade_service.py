@@ -229,6 +229,7 @@ def get_student_course_grades(db: Session, course: Course, student: User) -> dic
             "id": wq.id,
             "question_id": q.id,
             "question_type": q.question_type,
+            "difficulty": q.difficulty,
             "stem": q.stem,
             "options_json": q.options_json,
             "answer_json": q.answer_json,

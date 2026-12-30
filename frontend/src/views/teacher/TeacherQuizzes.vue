@@ -143,9 +143,86 @@
 
         <el-tabs v-model="assembleMode">
           <el-tab-pane label="手动从题库勾选" name="manual">
-            <div v-if="bankQuestions.length" class="bank-pick-list">
+            <!-- Manual Filter Bar (Knowledge Point + Type + Difficulty) -->
+            <div class="manual-filter-bar">
+              <el-select
+                v-model="manualFilters.knowledge_point_id"
+                placeholder="按知识点筛选"
+                clearable
+                size="small"
+                style="width: 175px"
+              >
+                <el-option v-for="kp in allKps" :key="kp.id" :label="kp.name" :value="kp.id" />
+              </el-select>
+              <el-select
+                v-model="manualFilters.question_type"
+                placeholder="按题型筛选"
+                clearable
+                size="small"
+                style="width: 115px"
+              >
+                <el-option label="单选题" value="single_choice" />
+                <el-option label="多选题" value="multi_choice" />
+                <el-option label="判断题" value="true_false" />
+                <el-option label="简答题" value="short_answer" />
+              </el-select>
+              <el-select
+                v-model="manualFilters.difficulty"
+                placeholder="按难度筛选"
+                clearable
+                size="small"
+                style="width: 110px"
+              >
+                <el-option label="简单" value="easy" />
+                <el-option label="中等" value="medium" />
+                <el-option label="困难" value="hard" />
+              </el-select>
+              <el-input
+                v-model="manualFilters.keyword"
+                placeholder="题干关键词"
+                clearable
+                size="small"
+                style="width: 145px"
+              />
+              <el-button size="small" link @click="resetManualFilters">重置</el-button>
+            </div>
+
+            <!-- Auto-pick directly from filtered results -->
+            <div v-if="filteredBankQuestions.length" class="filtered-auto-bar">
+              <span class="filtered-count">
+                当前筛选出 <strong>{{ filteredBankQuestions.length }}</strong> 题：
+              </span>
+              <span class="rule-unit">随机抽</span>
+              <el-input-number
+                v-model="filteredPickCount"
+                :min="1"
+                :max="filteredBankQuestions.length"
+                size="small"
+                style="width: 88px"
+              />
+              <span class="rule-unit">题，每题</span>
+              <el-input-number
+                v-model="filteredPickScore"
+                :min="1"
+                :max="100"
+                size="small"
+                style="width: 88px"
+              />
+              <span class="rule-unit">分</span>
+              <el-button size="small" type="primary" plain @click="autoPickFromFiltered">
+                从筛选结果自动抽题
+              </el-button>
+              <el-button size="small" plain @click="selectAllFiltered">
+                全选筛选结果
+              </el-button>
+              <el-button size="small" link type="primary" @click="pushFilterToAutoRules">
+                转入自动规则
+              </el-button>
+            </div>
+
+            <div v-if="filteredBankQuestions.length" class="bank-pick-list">
               <div
-                v-for="q in bankQuestions"
+                v-for="q in filteredBankQuestions"
                 :key="q.id"
                 class="bank-pick-item"
                 :class="{ 'is-picked': isPicked(q.id) }"
@@ -157,6 +234,9 @@
                 <div class="pick-info" @click="togglePickQuestion(q)">
                   <div class="pick-tags">
                     <el-tag size="small" effect="light">{{ typeLabel(q.question_type) }}</el-tag>
+                    <el-tag :type="diffTag(q.difficulty)" size="small" effect="plain">
+                      {{ diffLabel(q.difficulty) }}
+                    </el-tag>
                     <el-tag size="small" type="info" effect="plain">{{ q.knowledge_point_name }}</el-tag>
                   </div>
                   <div class="pick-stem">{{ q.stem }}</div>
@@ -172,35 +252,63 @@
                 />
               </div>
             </div>
-            <el-empty v-else description="当前课程题库为空，请先前往「题库管理」录入题目" :image-size="72" />
+            <el-empty
+              v-else
+              :description="bankQuestions.length ? '没有符合当前筛选条件的题目，请放宽筛选条件' : '当前课程题库为空，请先前往「题库管理」录入题目'"
+              :image-size="72"
+            />
           </el-tab-pane>
 
           <el-tab-pane label="按规则自动抽题" name="auto">
             <div class="auto-rules-box">
-              <div v-for="(rule, idx) in autoRules" :key="idx" class="rule-row">
-                <el-select v-model="rule.question_type" style="width: 120px">
-                  <el-option label="单选题" value="single_choice" />
-                  <el-option label="多选题" value="multi_choice" />
-                  <el-option label="判断题" value="true_false" />
-                  <el-option label="简答题" value="short_answer" />
-                </el-select>
-                <el-input-number v-model="rule.count" :min="1" :max="50" style="width: 110px" />
-                <span class="rule-unit">道，每题</span>
-                <el-input-number v-model="rule.score_per_question" :min="1" :max="100" style="width: 110px" />
-                <span class="rule-unit">分</span>
-                <el-select v-model="rule.difficulty" placeholder="不限难度" clearable style="width: 110px">
-                  <el-option label="简单" value="easy" />
-                  <el-option label="中等" value="medium" />
-                  <el-option label="困难" value="hard" />
-                </el-select>
-                <el-button v-if="autoRules.length > 1" link type="danger" @click="autoRules.splice(idx, 1)">
-                  删除
-                </el-button>
+              <div v-for="(rule, idx) in autoRules" :key="idx" class="rule-card">
+                <div class="rule-row">
+                  <el-select v-model="rule.question_type" placeholder="不限题型" clearable size="small" style="width: 112px">
+                    <el-option label="单选题" value="single_choice" />
+                    <el-option label="多选题" value="multi_choice" />
+                    <el-option label="判断题" value="true_false" />
+                    <el-option label="简答题" value="short_answer" />
+                  </el-select>
+                  <el-select
+                    v-model="rule.knowledge_point_ids"
+                    multiple
+                    collapse-tags
+                    collapse-tags-tooltip
+                    clearable
+                    placeholder="按知识点（不限）"
+                    size="small"
+                    style="width: 210px"
+                  >
+                    <el-option v-for="kp in allKps" :key="kp.id" :label="kp.name" :value="kp.id" />
+                  </el-select>
+                  <el-select v-model="rule.difficulty" placeholder="按难度（不限）" clearable size="small" style="width: 120px">
+                    <el-option label="简单" value="easy" />
+                    <el-option label="中等" value="medium" />
+                    <el-option label="困难" value="hard" />
+                  </el-select>
+                </div>
+                <div class="rule-row">
+                  <span class="rule-unit">抽取</span>
+                  <el-input-number v-model="rule.count" :min="1" :max="50" size="small" style="width: 96px" />
+                  <span class="rule-unit">道，每题</span>
+                  <el-input-number v-model="rule.score_per_question" :min="1" :max="100" size="small" style="width: 96px" />
+                  <span class="rule-unit">分</span>
+                  <el-button
+                    v-if="autoRules.length > 1"
+                    link
+                    type="danger"
+                    size="small"
+                    style="margin-left: auto"
+                    @click="autoRules.splice(idx, 1)"
+                  >
+                    删除规则
+                  </el-button>
+                </div>
               </div>
               <div class="rule-ops">
-                <el-button size="small" plain @click="addAutoRule">+ 添加题型规则</el-button>
+                <el-button size="small" plain @click="addAutoRule">+ 添加抽题规则</el-button>
                 <el-button size="small" type="primary" plain :loading="previewingAuto" @click="runAutoPreview">
-                  按规则抽取并填入试卷
+                  按知识点/难度规则抽题并填入试卷
                 </el-button>
               </div>
             </div>
@@ -426,6 +534,7 @@ import {
 import type {
   ChapterNode,
   DifficultyLevel,
+  KnowledgePoint,
   QuestionItem,
   QuestionType,
   QuizAttemptDetail,
@@ -445,15 +554,50 @@ const chaptersTree = ref<ChapterNode[]>([])
 const bankQuestions = ref<QuestionItem[]>([])
 
 const flatChapters = computed(() => {
-  const list: Array<{ id: number; label: string }> = []
+  const list: Array<{ id: number; label: string; kps: KnowledgePoint[] }> = []
   const walk = (nodes: ChapterNode[], depth = 0) => {
     for (const n of nodes) {
-      list.push({ id: n.id, label: `${depth > 0 ? '└─ ' : ''}${n.title}` })
+      list.push({
+        id: n.id,
+        label: `${depth > 0 ? '└─ ' : ''}${n.title}`,
+        kps: n.knowledge_points || []
+      })
       if (n.children?.length) walk(n.children, depth + 1)
     }
   }
   walk(chaptersTree.value)
   return list
+})
+
+const allKps = computed(() => flatChapters.value.flatMap((c) => c.kps))
+
+// Manual filter state + direct auto-pick from filtered pool
+const manualFilters = reactive({
+  knowledge_point_id: undefined as number | undefined,
+  question_type: '' as QuestionType | '',
+  difficulty: '' as DifficultyLevel | '',
+  keyword: ''
+})
+const filteredPickCount = ref(2)
+const filteredPickScore = ref(20)
+
+const filteredBankQuestions = computed(() => {
+  const kw = manualFilters.keyword.trim().toLowerCase()
+  return bankQuestions.value.filter((q) => {
+    if (manualFilters.knowledge_point_id && q.knowledge_point_id !== manualFilters.knowledge_point_id) {
+      return false
+    }
+    if (manualFilters.question_type && q.question_type !== manualFilters.question_type) {
+      return false
+    }
+    if (manualFilters.difficulty && q.difficulty !== manualFilters.difficulty) {
+      return false
+    }
+    if (kw && !q.stem.toLowerCase().includes(kw)) {
+      return false
+    }
+    return true
+  })
 })
 
 // Create Quiz Drawer State
@@ -480,14 +624,15 @@ const selectedTotalScore = computed(() =>
 
 const autoRules = ref<
   Array<{
-    question_type: QuestionType
+    question_type: QuestionType | ''
     count: number
     score_per_question: number
     difficulty?: DifficultyLevel | ''
+    knowledge_point_ids: number[]
   }>
 >([
-  { question_type: 'single_choice', count: 2, score_per_question: 20, difficulty: '' },
-  { question_type: 'true_false', count: 1, score_per_question: 20, difficulty: '' }
+  { question_type: 'single_choice', count: 2, score_per_question: 20, difficulty: '', knowledge_point_ids: [] },
+  { question_type: '', count: 1, score_per_question: 20, difficulty: 'medium', knowledge_point_ids: [] }
 ])
 
 // Edit Quiz Drawer State
@@ -533,6 +678,63 @@ function statusTag(s: QuizStatus): 'info' | 'success' | 'danger' {
 
 function typeLabel(t: QuestionType) {
   return { single_choice: '单选', multi_choice: '多选', true_false: '判断', short_answer: '简答' }[t] || t
+}
+
+function diffLabel(d: DifficultyLevel) {
+  return { easy: '简单', medium: '中等', hard: '困难' }[d] || d
+}
+
+function diffTag(d: DifficultyLevel): 'success' | 'warning' | 'danger' {
+  if (d === 'easy') return 'success'
+  if (d === 'hard') return 'danger'
+  return 'warning'
+}
+
+function resetManualFilters() {
+  manualFilters.knowledge_point_id = undefined
+  manualFilters.question_type = ''
+  manualFilters.difficulty = ''
+  manualFilters.keyword = ''
+}
+
+function selectAllFiltered() {
+  let added = 0
+  filteredBankQuestions.value.forEach((q) => {
+    if (!isPicked(q.id)) {
+      selectedQuestions.value.push({
+        question_id: q.id,
+        score: q.question_type === 'short_answer' ? 30 : filteredPickScore.value
+      })
+      added += 1
+    }
+  })
+  ElMessage.success(added > 0 ? `已将筛选出的 ${added} 道新题加入试卷` : '当前筛选题目已全部在试卷中')
+}
+
+function autoPickFromFiltered() {
+  const pool = filteredBankQuestions.value.filter((q) => !isPicked(q.id))
+  if (!pool.length) {
+    ElMessage.warning('当前筛选出的题目均已加入试卷')
+    return
+  }
+  const want = Math.min(filteredPickCount.value, pool.length)
+  const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, want)
+  shuffled.forEach((q) => {
+    selectedQuestions.value.push({ question_id: q.id, score: filteredPickScore.value })
+  })
+  ElMessage.success(`已从当前筛选结果中随机抽取 ${shuffled.length} 题加入试卷`)
+}
+
+function pushFilterToAutoRules() {
+  autoRules.value.push({
+    question_type: manualFilters.question_type || '',
+    count: Math.max(1, Math.min(filteredPickCount.value, filteredBankQuestions.value.length || 1)),
+    score_per_question: filteredPickScore.value,
+    difficulty: manualFilters.difficulty || '',
+    knowledge_point_ids: manualFilters.knowledge_point_id ? [manualFilters.knowledge_point_id] : []
+  })
+  assembleMode.value = 'auto'
+  ElMessage.success('已将当前筛选条件追加为一条自动抽题规则')
 }
 
 function formatAnyAnswer(val: unknown, qType: QuestionType) {
@@ -606,7 +808,13 @@ function setPickedScore(qid: number, score: number) {
 }
 
 function addAutoRule() {
-  autoRules.value.push({ question_type: 'short_answer', count: 1, score_per_question: 30, difficulty: '' })
+  autoRules.value.push({
+    question_type: '',
+    count: 1,
+    score_per_question: 20,
+    difficulty: '',
+    knowledge_point_ids: []
+  })
 }
 
 async function runAutoPreview() {
@@ -615,10 +823,11 @@ async function runAutoPreview() {
     const res = await autoPreviewQuizApi(
       courseId.value,
       autoRules.value.map((r) => ({
-        question_type: r.question_type,
+        question_type: r.question_type || null,
         count: r.count,
         score_per_question: r.score_per_question,
-        difficulty: r.difficulty || null
+        difficulty: r.difficulty || null,
+        knowledge_point_ids: r.knowledge_point_ids.length ? r.knowledge_point_ids : null
       }))
     )
     selectedQuestions.value = res.items.map((x) => ({
@@ -936,10 +1145,45 @@ onMounted(loadQuizzes)
   color: var(--text-primary);
 }
 
+.manual-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.filtered-auto-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--navy-50);
+  border: 1px solid #dbeafe;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+}
+
+.filtered-count {
+  color: var(--navy-800);
+}
+
 .auto-rules-box {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.rule-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: #f8fafc;
 }
 
 .rule-row {

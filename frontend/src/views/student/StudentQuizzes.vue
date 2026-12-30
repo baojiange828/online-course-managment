@@ -8,6 +8,9 @@
       <router-link :to="`/student/courses/${courseId}/grades`" class="subnav-item">
         个人课程成绩概况
       </router-link>
+      <router-link :to="`/student/courses/${courseId}/quiz-wrong-questions`" class="subnav-item">
+        本课错题记录
+      </router-link>
     </div>
 
     <div class="page-header">
@@ -59,7 +62,7 @@
               type="primary"
               @click="router.push(`/student/courses/${courseId}/quizzes/${qz.id}/attempt`)"
             >
-              {{ qz.active_attempt_id ? '继续作答' : '开始测验' }}
+              {{ qz.active_attempt_id ? '继续作答' : (qz.used_attempts && qz.used_attempts > 0 ? '重新测验' : '开始测验') }}
             </el-button>
             <el-button
               v-if="qz.latest_attempt_id && qz.latest_status !== 'in_progress'"

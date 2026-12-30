@@ -8,6 +8,9 @@
       <router-link :to="`/student/courses/${courseId}/grades`" class="subnav-item is-active">
         个人课程成绩概况
       </router-link>
+      <router-link :to="`/student/courses/${courseId}/quiz-wrong-questions`" class="subnav-item">
+        本课错题记录
+      </router-link>
     </div>
 
     <div class="page-header">
@@ -59,7 +62,10 @@
         </div>
       </div>
 
-      <div class="kpi-card">
+      <div
+        class="kpi-card clickable-kpi"
+        @click="router.push(`/student/courses/${courseId}/quiz-wrong-questions`)"
+      >
         <div>
           <div class="kpi-label">本课错题数</div>
           <div
@@ -68,7 +74,7 @@
           >
             {{ grades?.wrong_questions?.length ?? 0 }}
           </div>
-          <div class="kpi-sub">测验自动沉淀错题记录</div>
+          <div class="kpi-sub">点击前往「本课错题记录」筛选复习</div>
         </div>
         <div class="kpi-icon" style="background: #fef2f2; color: #dc2626">
           <el-icon><Warning /></el-icon>
@@ -158,32 +164,6 @@
         </el-table>
       </section>
     </div>
-
-    <!-- Wrong Questions Section -->
-    <section class="surface-card" style="margin-top: 18px">
-      <div class="section-header">
-        <h2 class="section-title">本课错题记录与解析</h2>
-        <el-tag type="warning" effect="plain" size="small">自动关联章节知识点</el-tag>
-      </div>
-
-      <div v-if="grades?.wrong_questions?.length" class="wq-list">
-        <div v-for="wq in grades.wrong_questions" :key="wq.id" class="wq-card">
-          <div class="wq-top">
-            <el-tag size="small" type="danger" effect="light">错 {{ wq.wrong_count }} 次</el-tag>
-            <el-tag size="small" effect="plain">{{ wq.chapter_title }}</el-tag>
-            <el-tag size="small" type="warning" effect="light">知识点：{{ wq.knowledge_point_name }}</el-tag>
-          </div>
-          <div class="wq-stem">{{ wq.stem }}</div>
-          <div class="wq-ans">
-            <span><strong>最近错答：</strong>{{ formatAnswer(wq.last_wrong_answer_json, wq.question_type) }}</span>
-            <span><strong>标准答案：</strong>{{ formatAnswer(wq.answer_json, wq.question_type) }}</span>
-          </div>
-          <div v-if="wq.analysis" class="wq-analysis">解析：{{ wq.analysis }}</div>
-        </div>
-      </div>
-
-      <el-empty v-else description="太棒了！本课程暂无未掌握错题记录" :image-size="76" />
-    </section>
   </div>
 </template>
 
@@ -191,7 +171,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getMyCourseGradesApi } from '@/api/quiz'
-import type { QuestionType, StudentCourseGradesData } from '@/types'
+import type { StudentCourseGradesData } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
@@ -210,13 +190,6 @@ function hwStatusText(s: string) {
 
 function qzStatusText(s: string) {
   return { not_started: '未作答', in_progress: '作答中', submitted: '待判主观', graded: '已判分' }[s] || s
-}
-
-function formatAnswer(val: unknown, t: QuestionType) {
-  if (val === null || val === undefined || val === '') return '（未作答）'
-  if (t === 'true_false') return val === true || val === 'true' ? '正确' : '错误'
-  if (Array.isArray(val)) return val.join('、')
-  return String(val)
 }
 
 async function loadGrades() {
@@ -267,6 +240,16 @@ onMounted(loadGrades)
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+.clickable-kpi {
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.clickable-kpi:hover {
+  border-color: #fca5a5;
+  transform: translateY(-1px);
 }
 
 .wq-list {

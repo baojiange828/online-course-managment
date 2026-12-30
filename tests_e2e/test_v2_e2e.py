@@ -21,6 +21,7 @@
 """
 from __future__ import annotations
 
+import os
 import socket
 import sys
 import tempfile
@@ -103,11 +104,13 @@ def build_test_app_and_seed(tmp_upload: Path) -> FastAPI:
         u_admin = User(user_code="10000001", username="教务管理员", password_hash=hash_password("Admin@123"), real_name="系统管理员", role="admin")
         u_t1 = User(user_code="20260001", username="张老师", password_hash=hash_password("Teacher@123"), real_name="张明远", role="teacher")
         u_s1 = User(user_code="220101", username="思远同学", password_hash=hash_password("Student@123"), real_name="陈思远", role="student")
-        db.add_all([u_admin, u_t1, u_s1])
+        u_s2 = User(user_code="220102", username="雨晴同学", password_hash=hash_password("Student@123"), real_name="林雨晴", role="student")
+        db.add_all([u_admin, u_t1, u_s1, u_s2])
         db.flush()
 
         db.add(Teacher(user_id=u_t1.id, teacher_no="20260001", major_id=m_cs.id, title="教授", department="计算机学院"))
         db.add(Student(user_id=u_s1.id, student_no="220101", class_id=c_cs2201.id, enrollment_year=2022))
+        db.add(Student(user_id=u_s2.id, student_no="220102", class_id=c_cs2201.id, enrollment_year=2022))
         db.flush()
 
         c1 = Course(
@@ -126,6 +129,7 @@ def build_test_app_and_seed(tmp_upload: Path) -> FastAPI:
 
         db.add(CourseTeacher(course_id=c1.id, teacher_id=u_t1.id, is_lead=True, assigned_by=u_admin.id))
         db.add(CourseEnrollment(course_id=c1.id, student_id=u_s1.id, status="enrolled", approved_by=u_admin.id))
+        db.add(CourseEnrollment(course_id=c1.id, student_id=u_s2.id, status="pending"))
 
         ch1 = Chapter(course_id=c1.id, title="第1章 线性表与栈队列", week_no=1, sort_order=1)
         db.add(ch1)
@@ -206,7 +210,7 @@ def build_test_app_and_seed(tmp_upload: Path) -> FastAPI:
             end_at=datetime.now() + timedelta(days=5),
             duration_minutes=30,
             total_score=Decimal("100.00"),
-            max_attempts=1,
+            max_attempts=2,
             status="published",
             created_by=u_t1.id,
         )
@@ -291,6 +295,12 @@ def run_e2e():
             t_page.click("button:has-text('登录')")
             t_page.wait_for_url("**/teacher/overview", timeout=10000)
 
+            # Teacher checks pending enrollment red-dot in sidebar + red-bordered row
+            t_page.goto(f"{base_url}/teacher/courses/1/enrollments", wait_until="networkidle")
+            t_page.wait_for_selector(".nav-item:has-text('选课申请审批') .nav-alert-dot", timeout=8000)
+            t_page.wait_for_selector("tr.pending-enrollment-row", timeout=8000)
+            print("[OK] 1a. Teacher sidebar pending enrollment red-dot & red-bordered row verified")
+
             t_page.goto(f"{base_url}/teacher/courses/1/homeworks", wait_until="networkidle")
             t_page.wait_for_selector("text=实验一：单链表反转", timeout=8000)
             t_page.click("button:has-text('布置新作业')")
@@ -298,12 +308,20 @@ def run_e2e():
             t_page.fill("textarea[placeholder*='清晰描述']", "实现固定容量循环队列的入队与出队方法。")
             t_page.click("button:has-text('确认发布')")
             t_page.wait_for_selector("text=实验二：循环队列实现", timeout=8000)
-            print("[OK] 1. Teacher homework creation verified")
+            print("[OK] 1b. Teacher homework creation verified")
 
-            # Teacher visits question bank & verifies seeded questions render
+            # Teacher visits question bank & quiz drawer manual filter + auto-pick
             t_page.goto(f"{base_url}/teacher/courses/1/questions", wait_until="networkidle")
             t_page.wait_for_selector("text=单链表原地反转的最优时间复杂度为", timeout=8000)
-            print("[OK] 2. Teacher question bank verified")
+            t_page.goto(f"{base_url}/teacher/courses/1/quizzes", wait_until="networkidle")
+            t_page.click("button:has-text('创建并组卷')")
+            t_page.wait_for_selector("button:has-text('从筛选结果自动抽题')", timeout=8000)
+            t_page.click("button:has-text('从筛选结果自动抽题')")
+            t_page.wait_for_selector("text=已从当前筛选结果中随机抽取", timeout=8000)
+            t_page.click("text=按规则自动抽题")
+            t_page.wait_for_selector("text=按知识点/难度规则抽题并填入试卷", timeout=8000)
+            t_page.keyboard.press("Escape")
+            print("[OK] 2. Teacher question bank, manual filter & auto-pick verified")
 
             # ===== 2. Student tab (same browser context -> tests sessionStorage isolation) =====
             s_page = context.new_page()
@@ -313,6 +331,12 @@ def run_e2e():
             s_page.fill("input[type='password']", "Student@123")
             s_page.click("button:has-text('登录')")
             s_page.wait_for_url("**/student/overview", timeout=10000)
+
+            # Student checks homework list: sidebar red-dot & red-bordered unsubmitted cards
+            s_page.goto(f"{base_url}/student/courses/1/homeworks", wait_until="networkidle")
+            s_page.wait_for_selector(".nav-item:has-text('课程作业') .nav-alert-dot", timeout=8000)
+            assert s_page.locator(".hw-card.is-unsubmitted").count() >= 2
+            s_page.goto(f"{base_url}/student/overview", wait_until="networkidle")
 
             # Student sees pending homework and clicks "去提交"
             s_page.wait_for_selector("text=实验一：单链表反转", timeout=8000)
@@ -328,7 +352,7 @@ def run_e2e():
             s_page.fill("textarea", "第二版完善解答：补充空链表边界判断与复杂度推导")
             s_page.click("button:has-text('确认重交覆盖')")
             s_page.wait_for_selector("text=已提交 2 次", timeout=8000)
-            print("[OK] 3. Student dual-mode homework submit & resubmit verified")
+            print("[OK] 3. Student sidebar red-dot, red-bordered homework & dual-mode submit/resubmit verified")
 
             # Student takes online quiz (deliberately gets Q2 wrong -> wrong_questions)
             s_page.goto(f"{base_url}/student/courses/1/quizzes", wait_until="networkidle")
@@ -346,9 +370,13 @@ def run_e2e():
             s_page.click("button:has-text('提交答卷')")
             s_page.locator(".el-message-box button:has-text('确认交卷')").click()
             s_page.wait_for_selector("text=客观分 30 分", timeout=8000)
-            print("[OK] 4. Student timed quiz attempt & auto objective grading verified")
 
-            # Student creates discussion topic & replies
+            # Verify retake button becomes "重新测验" on quizzes list when max_attempts=2
+            s_page.goto(f"{base_url}/student/courses/1/quizzes", wait_until="networkidle")
+            s_page.wait_for_selector("button:has-text('重新测验')", timeout=8000)
+            print("[OK] 4. Student timed quiz, auto objective grading & retake button ('重新测验') verified")
+
+            # Student creates discussion topic
             s_page.goto(f"{base_url}/student/courses/1/discussions", wait_until="networkidle")
             s_page.click("button:has-text('发布新主题')")
             s_page.fill("input[placeholder*='简洁概括']", "链表反转的递归写法会栈溢出吗？")
@@ -357,15 +385,19 @@ def run_e2e():
             s_page.wait_for_selector("text=链表反转的递归写法会栈溢出吗？", timeout=8000)
             print("[OK] 5. Student discussion topic posting verified")
 
-            # ===== 3. Back to Teacher tab: grade homework, grade quiz subjective, view ECharts grades, pin discussion =====
+            # ===== 3. Back to Teacher tab: verify red-dot & red borders, grade homework, grade quiz, view ECharts, multi-level discussion =====
+            t_page.goto(f"{base_url}/teacher/courses/1/homeworks", wait_until="networkidle")
+            t_page.wait_for_selector(".nav-item:has-text('作业与智能评阅') .nav-alert-dot", timeout=8000)
+            t_page.wait_for_selector(".hw-row-card.is-pending-review", timeout=8000)
+
             t_page.goto(f"{base_url}/teacher/courses/1/homeworks/1/grading", wait_until="networkidle")
-            t_page.wait_for_selector("text=陈思远", timeout=8000)
+            t_page.wait_for_selector(".sub-item.is-ungraded", timeout=8000)
             score_input = t_page.locator(".grade-form-box input[role='spinbutton']")
             score_input.fill("95")
             t_page.fill("textarea[placeholder*='扣分说明']", "第二版边界分析非常到位！")
             t_page.click("button:has-text('确认并发布成绩')")
             t_page.wait_for_selector("text=已发布", timeout=8000)
-            print("[OK] 6. Teacher homework grading & publish verified")
+            print("[OK] 6. Teacher homework red-dot, red-bordered ungraded item & publish verified")
 
             # Teacher grades subjective question in quiz
             t_page.goto(f"{base_url}/teacher/courses/1/quizzes", wait_until="networkidle")
@@ -385,22 +417,31 @@ def run_e2e():
             t_page.wait_for_selector("text=陈思远", timeout=8000)
             print("[OK] 8. Teacher ECharts grade analytics dashboard verified")
 
-            # Teacher pins student discussion & posts reply
+            # Teacher pins student discussion, posts level-1 reply; student replies level-2 -> teacher replies level-3 with expand/collapse
             t_page.goto(f"{base_url}/teacher/courses/1/discussions", wait_until="networkidle")
             t_page.wait_for_selector("text=链表反转的递归写法会栈溢出吗？", timeout=8000)
             t_page.click("button:has-text('置顶')")
             t_page.wait_for_selector("text=置顶精华", timeout=8000)
             t_page.click("text=链表反转的递归写法会栈溢出吗？")
-            t_page.fill("textarea[placeholder*='输入您的回复']", "是的，Python 默认递归深度约 1000，工程中推荐使用迭代三指针实现。")
-            t_page.click("button:has-text('发送回复')")
+            t_page.fill("textarea[placeholder*='观点或解答']", "是的，Python 默认递归深度约 1000，工程中推荐使用迭代三指针实现。")
+            t_page.click("button:has-text('发表评论')")
             t_page.wait_for_selector("text=全部回复（1）", timeout=8000)
-            print("[OK] 9. Teacher discussion moderation (pin + reply) verified")
+            # Inline reply to level-1 comment
+            t_page.locator(".reply-node button:has-text('回复')").first.click()
+            t_page.locator(".inline-composer textarea").fill("补充：也可以用显式栈模拟递归。")
+            t_page.locator(".inline-composer button:has-text('发送回复')").click()
+            t_page.wait_for_selector("text=全部回复（2）", timeout=8000)
+            t_page.wait_for_selector("button:has-text('收起回复')", timeout=8000)
+            print("[OK] 9. Teacher discussion moderation & multi-level inline replies/expand verified")
 
-            # ===== 4. Student checks personal grades & wrong questions =====
+            # ===== 4. Student checks personal grades AND dedicated third tab '本课错题记录' with filters =====
             s_page.goto(f"{base_url}/student/courses/1/grades", wait_until="networkidle")
             s_page.wait_for_selector("text=95.0", timeout=8000)
+            s_page.click(".subnav-tabs a:has-text('本课错题记录')")
+            s_page.wait_for_url("**/student/courses/1/quiz-wrong-questions", timeout=8000)
             s_page.wait_for_selector("text=循环队列入队的时间复杂度为 O(1)", timeout=8000)
-            print("[OK] 10. Student personal course grades & wrong questions verified")
+            s_page.wait_for_selector("text=匹配 1 / 1 道错题", timeout=8000)
+            print("[OK] 10. Student personal grades & dedicated wrong-questions tab with filters verified")
 
             browser.close()
     finally:
@@ -413,7 +454,9 @@ def run_e2e():
             print("  -", e)
         sys.exit(1)
 
-    print("\nALL V2.0 PLAYWRIGHT E2E CHECKS PASSED (0 errors)")
+    print("\nALL V2.0 PLAYWRIGHT E2E CHECKS PASSED (0 errors)", flush=True)
+    sys.stdout.flush()
+    os._exit(0)
 
 
 if __name__ == "__main__":

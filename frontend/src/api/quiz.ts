@@ -86,7 +86,7 @@ export function deleteQuestionApi(questionId: number) {
 export function autoPreviewQuizApi(
   courseId: number,
   auto_rules: Array<{
-    question_type: QuestionType
+    question_type?: QuestionType | null
     count: number
     score_per_question: number
     difficulty?: DifficultyLevel | null
@@ -123,7 +123,7 @@ export function createQuizApi(
     status: QuizStatus
     questions?: Array<{ question_id: number; score: number; sort_order?: number }>
     auto_rules?: Array<{
-      question_type: QuestionType
+      question_type?: QuestionType | null
       count: number
       score_per_question: number
       difficulty?: DifficultyLevel | null

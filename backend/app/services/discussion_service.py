@@ -174,13 +174,19 @@ class DiscussionService:
         for r in replies:
             node = reply_nodes[r.id]
             if r.parent_reply_id and r.parent_reply_id in reply_nodes:
-                # Attach nested reply under its root top-level reply so multi-level quotes stay clean
-                root_id = r.parent_reply_id
-                while reply_map.get(root_id) and reply_map[root_id].parent_reply_id in reply_nodes:
-                    root_id = reply_map[root_id].parent_reply_id  # type: ignore[assignment]
-                reply_nodes[root_id]["children"].append(node)
+                reply_nodes[r.parent_reply_id]["children"].append(node)
             else:
                 tree_replies.append(node)
+
+        def _compute_descendant_count(node: dict[str, Any]) -> int:
+            total = 0
+            for child in node["children"]:
+                total += 1 + _compute_descendant_count(child)
+            node["descendant_count"] = total
+            return total
+
+        for root_node in tree_replies:
+            _compute_descendant_count(root_node)
 
         t_author = user_map.get(topic.author_id)
         return {

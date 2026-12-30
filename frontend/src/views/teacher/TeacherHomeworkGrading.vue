@@ -84,7 +84,10 @@
             v-for="sub in submissions"
             :key="sub.id"
             class="sub-item"
-            :class="{ 'is-active': selectedSub?.id === sub.id }"
+            :class="{
+              'is-active': selectedSub?.id === sub.id,
+              'is-ungraded': sub.status !== 'published'
+            }"
             @click="selectSubmission(sub)"
           >
             <div class="sub-item-top">
@@ -216,11 +219,13 @@ import {
   getHomeworkSubmissionsApi,
   gradeSubmissionApi
 } from '@/api/homework'
+import { useCourseContextStore } from '@/stores/courseContext'
 import type { HomeworkItem, TeacherSubmissionItem } from '@/types'
 import { formatDateTime } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
+const courseContext = useCourseContextStore()
 const courseId = computed(() => Number(route.params.courseId))
 const homeworkId = computed(() => Number(route.params.homeworkId))
 
@@ -309,6 +314,12 @@ async function submitGrade(action: 'publish' | 'save_draft') {
     const idx = submissions.value.findIndex((s) => s.id === updated.id)
     if (idx >= 0) submissions.value[idx] = updated
     selectSubmission(updated)
+    if (action === 'publish') {
+      await Promise.all([
+        loadSubmissions(),
+        courseContext.loadCourse(courseId.value, true)
+      ])
+    }
   } finally {
     savingGrade.value = false
   }
@@ -408,10 +419,22 @@ onMounted(loadSubmissions)
   background: var(--navy-50);
 }
 
+.sub-item.is-ungraded {
+  border: 1.5px solid #ef4444;
+  background: #fff7f7;
+  box-shadow: inset 4px 0 0 #dc2626;
+}
+
 .sub-item.is-active {
   border-color: var(--navy-800);
   background: #edf3fb;
-  box-shadow: inset 3px 0 0 var(--navy-800);
+  box-shadow: inset 4px 0 0 var(--navy-800);
+}
+
+.sub-item.is-ungraded.is-active {
+  border-color: #dc2626;
+  background: #fee2e2;
+  box-shadow: inset 4px 0 0 #b91c1c;
 }
 
 .sub-item-top {

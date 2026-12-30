@@ -51,7 +51,7 @@ class QuizQuestionInput(BaseModel):
 
 
 class QuizAutoRuleItem(BaseModel):
-    question_type: QuestionType
+    question_type: QuestionType | None = None
     count: int = Field(..., ge=1, le=100)
     score_per_question: float = Field(default=10.0, gt=0, le=500)
     difficulty: DifficultyType | None = None

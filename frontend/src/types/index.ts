@@ -157,6 +157,7 @@ export interface CourseInfo {
   progress_percent?: number
   pending_grading_count?: number
   pending_enrollment_count?: number
+  pending_homework_count?: number | null
   enrollment_status?: EnrollmentStatus | null
   is_lead?: boolean
 }
@@ -577,6 +578,7 @@ export interface StudentCourseGradesData {
     id: number
     question_id: number
     question_type: QuestionType
+    difficulty: DifficultyLevel
     stem: string
     options_json?: QuestionOptionItem[] | null
     answer_json: unknown
@@ -654,6 +656,7 @@ export interface DiscussionReplyItem {
   author_role: UserRole
   content: string
   created_at: string
+  descendant_count?: number
   children: DiscussionReplyItem[]
 }
 

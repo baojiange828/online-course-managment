@@ -17,7 +17,7 @@
           v-for="hw in homeworks"
           :key="hw.id"
           class="hw-card"
-          :class="{ 'is-urgent': !hw.my_submission && (hw.is_urgent || hw.is_overdue) }"
+          :class="{ 'is-unsubmitted': !hw.my_submission }"
         >
           <div class="hw-main">
             <div class="hw-tags">
@@ -32,8 +32,8 @@
                 已提交（第 {{ hw.my_submission.submit_count }} 次）· 待评分
               </el-tag>
               <el-tag v-else-if="hw.is_overdue" size="small" type="danger" effect="dark">已逾期未交</el-tag>
-              <el-tag v-else-if="hw.is_urgent" size="small" type="danger" effect="light">24h 临期预警</el-tag>
-              <el-tag v-else size="small" type="warning" effect="light">待提交</el-tag>
+              <el-tag v-else-if="hw.is_urgent" size="small" type="danger" effect="dark">未提交 · 24h 临期</el-tag>
+              <el-tag v-else size="small" type="danger" effect="light">新作业 · 待提交</el-tag>
             </div>
 
             <div class="hw-title">{{ hw.title }}</div>
@@ -140,10 +140,10 @@ onBeforeUnmount(() => {
   background: #ffffff;
 }
 
-.hw-card.is-urgent {
-  border-color: #fca5a5;
-  background: #fff9f9;
-  box-shadow: inset 3px 0 0 #dc2626;
+.hw-card.is-unsubmitted {
+  border: 1.5px solid #ef4444;
+  background: #fff8f8;
+  box-shadow: inset 4px 0 0 #dc2626;
 }
 
 .hw-main {

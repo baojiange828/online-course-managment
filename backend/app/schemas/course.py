@@ -61,6 +61,7 @@ class CourseResponse(BaseModel):
     resource_count: int = 0
     chapter_count: int = 0
     pending_grading_count: int = 0
+    pending_homework_count: int | None = None
     is_lead: bool | None = None
     completed_resources: int | None = None
     total_resources: int | None = None

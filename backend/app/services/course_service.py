@@ -127,6 +127,7 @@ def _serialize_courses(
     )
 
     completed_counts: dict[int, int] = {}
+    pending_hw_counts: dict[int, int] = {}
     if student_id is not None:
         completed_counts = dict(
             db.execute(
@@ -140,6 +141,28 @@ def _serialize_courses(
                 .group_by(StudentResourceProgress.course_id)
             ).all()
         )
+        total_hw_counts = dict(
+            db.execute(
+                select(Homework.course_id, func.count(Homework.id))
+                .where(Homework.course_id.in_(course_ids))
+                .group_by(Homework.course_id)
+            ).all()
+        )
+        submitted_hw_counts = dict(
+            db.execute(
+                select(Homework.course_id, func.count(HomeworkSubmission.id))
+                .join(HomeworkSubmission, HomeworkSubmission.homework_id == Homework.id)
+                .where(
+                    Homework.course_id.in_(course_ids),
+                    HomeworkSubmission.student_id == student_id,
+                )
+                .group_by(Homework.course_id)
+            ).all()
+        )
+        for cid in course_ids:
+            pending_hw_counts[cid] = max(
+                0, int(total_hw_counts.get(cid, 0)) - int(submitted_hw_counts.get(cid, 0))
+            )
 
     items: list[dict[str, Any]] = []
     for c in courses:
@@ -171,6 +194,7 @@ def _serialize_courses(
             resource_count=res_cnt,
             chapter_count=int(chapter_counts.get(c.id, 0)),
             pending_grading_count=int(pending_grading_counts.get(c.id, 0)),
+            pending_homework_count=pending_hw_counts.get(c.id) if student_id is not None else None,
             is_lead=teacher_lead_map.get(c.id) if teacher_lead_map is not None else None,
             completed_resources=comp_cnt,
             total_resources=res_cnt if student_id is not None else None,

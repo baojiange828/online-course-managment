@@ -19,9 +19,17 @@
 
     <div class="surface-card">
       <div v-if="homeworks.length" class="hw-card-list">
-        <div v-for="hw in homeworks" :key="hw.id" class="hw-row-card">
+        <div
+          v-for="hw in homeworks"
+          :key="hw.id"
+          class="hw-row-card"
+          :class="{ 'is-pending-review': pendingReviewCount(hw) > 0 }"
+        >
           <div class="hw-row-main">
             <div class="hw-tags-line">
+              <el-tag v-if="pendingReviewCount(hw) > 0" size="small" type="danger" effect="dark">
+                待评阅 {{ pendingReviewCount(hw) }} 份
+              </el-tag>
               <el-tag v-if="hw.chapter_title" size="small" effect="plain">{{ hw.chapter_title }}</el-tag>
               <el-tag v-if="hw.knowledge_point_name" size="small" type="success" effect="light">
                 知识点：{{ hw.knowledge_point_name }}
@@ -243,6 +251,10 @@ const rules: FormRules = {
   description: [{ required: true, message: '请填写作业题目与要求', trigger: 'blur' }]
 }
 
+function pendingReviewCount(hw: HomeworkItem) {
+  return Math.max(0, (hw.submitted_count ?? 0) - (hw.graded_count ?? 0))
+}
+
 function defaultDeadlineIso() {
   const d = new Date(Date.now() + 7 * 24 * 3600 * 1000)
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -377,6 +389,12 @@ onMounted(loadData)
 .hw-row-card:hover {
   border-color: var(--navy-600);
   box-shadow: 0 4px 12px rgba(27, 54, 93, 0.06);
+}
+
+.hw-row-card.is-pending-review {
+  border: 1.5px solid #ef4444;
+  background: #fff8f8;
+  box-shadow: inset 4px 0 0 #dc2626;
 }
 
 .hw-row-main {

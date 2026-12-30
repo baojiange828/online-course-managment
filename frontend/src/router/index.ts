@@ -324,6 +324,18 @@ const routes: RouteRecordRaw[] = [
         }
       },
       {
+        path: 'courses/:courseId/quiz-wrong-questions',
+        name: 'StudentCourseWrongBook',
+        component: () => import('@/views/student/StudentCourseWrongBook.vue'),
+        meta: {
+          title: '本课错题记录',
+          requiresAuth: true,
+          roles: ['student'],
+          inCourseContext: true,
+          activeMenuKey: 'quizzes'
+        }
+      },
+      {
         path: 'courses/:courseId/ai-tutor',
         name: 'StudentAiTutor',
         component: () => import('@/views/common/FeaturePlaceholder.vue'),

@@ -372,19 +372,23 @@ class QuizService:
         }
 
         for rule in rules:
-            stmt = select(Question).where(
-                Question.course_id == course_id,
-                Question.question_type == rule.question_type,
-            )
+            stmt = select(Question).where(Question.course_id == course_id)
+            if rule.question_type:
+                stmt = stmt.where(Question.question_type == rule.question_type)
             if rule.difficulty:
                 stmt = stmt.where(Question.difficulty == rule.difficulty)
             if rule.knowledge_point_ids:
                 stmt = stmt.where(Question.knowledge_point_id.in_(rule.knowledge_point_ids))
             candidates = [q for q in db.scalars(stmt).all() if q.id not in selected_ids]
             if len(candidates) < rule.count:
+                q_label = (
+                    type_labels.get(rule.question_type, rule.question_type)
+                    if rule.question_type
+                    else "题目"
+                )
                 raise AppException(
                     ErrorCode.PARAM_INVALID,
-                    f"题库中符合条件的{type_labels.get(rule.question_type, rule.question_type)}不足：需要 {rule.count} 道，当前仅有 {len(candidates)} 道",
+                    f"题库中符合条件的{q_label}不足：需要 {rule.count} 道，当前仅有 {len(candidates)} 道",
                 )
             chosen = random.sample(candidates, rule.count)
             for q in chosen:

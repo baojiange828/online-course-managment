@@ -151,11 +151,13 @@ import {
   getHomeworkDetailApi,
   submitHomeworkApi
 } from '@/api/homework'
+import { useCourseContextStore } from '@/stores/courseContext'
 import type { HomeworkItem } from '@/types'
 import { formatDateTime, formatFileSize, formatRemainingTime } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
+const courseContext = useCourseContextStore()
 const courseId = computed(() => Number(route.params.courseId))
 const homeworkId = computed(() => Number(route.params.homeworkId))
 
@@ -242,7 +244,10 @@ async function handleSubmit() {
   try {
     await submitHomeworkApi(homework.value.id, fd)
     ElMessage.success(mySub.value ? '作业重交覆盖成功' : '作业提交成功')
-    await loadDetail()
+    await Promise.all([
+      loadDetail(),
+      courseContext.loadCourse(courseId.value, true)
+    ])
   } finally {
     submitting.value = false
   }

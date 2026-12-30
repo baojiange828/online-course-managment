@@ -80,7 +80,13 @@
         style="margin-bottom: 14px"
       />
 
-      <el-table :data="filteredRows" v-loading="loading" border stripe style="width: 100%">
+      <el-table
+        :data="filteredRows"
+        v-loading="loading"
+        border
+        style="width: 100%"
+        :row-class-name="enrollmentRowClass"
+      >
         <el-table-column prop="user_code" label="学号" width="110" />
         <el-table-column prop="real_name" label="真实姓名" width="115">
           <template #default="{ row }">
@@ -147,10 +153,12 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { listTeacherCourseEnrollmentsApi, reviewCourseEnrollmentApi } from '@/api/course'
+import { useCourseContextStore } from '@/stores/courseContext'
 import type { CourseEnrollmentItem } from '@/types'
 import { formatDateTime, getEnrollmentStatusMeta } from '@/utils/format'
 
 const route = useRoute()
+const courseContext = useCourseContextStore()
 const courseId = computed(() => Number(route.params.courseId))
 
 const loading = ref(false)
@@ -192,12 +200,19 @@ async function fetchEnrollments() {
   }
 }
 
+function enrollmentRowClass({ row }: { row: CourseEnrollmentItem }) {
+  return row.status === 'pending' ? 'pending-enrollment-row' : ''
+}
+
 async function handleReview(row: CourseEnrollmentItem, status: 'enrolled' | 'rejected') {
   reviewingId.value = row.id
   try {
     await reviewCourseEnrollmentApi(courseId.value, row.id, status)
     ElMessage.success(status === 'enrolled' ? `已通过 ${row.real_name} 的选课申请` : `已驳回 ${row.real_name} 的选课申请`)
-    await fetchEnrollments()
+    await Promise.all([
+      fetchEnrollments(),
+      courseContext.loadCourse(courseId.value, true)
+    ])
   } finally {
     reviewingId.value = null
   }
@@ -229,6 +244,20 @@ onMounted(fetchEnrollments)
 .muted-text {
   color: var(--text-muted);
   font-size: 12.5px;
+}
+
+:deep(.pending-enrollment-row > td) {
+  background-color: #fff5f5 !important;
+  border-top: 1.5px solid #ef4444 !important;
+  border-bottom: 1.5px solid #ef4444 !important;
+}
+
+:deep(.pending-enrollment-row > td:first-child) {
+  border-left: 4px solid #dc2626 !important;
+}
+
+:deep(.pending-enrollment-row > td:last-child) {
+  border-right: 1.5px solid #ef4444 !important;
 }
 
 @media (max-width: 768px) {
