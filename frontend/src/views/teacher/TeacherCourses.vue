@@ -47,6 +47,8 @@
                 type="warning"
                 size="small"
                 effect="light"
+                style="cursor: pointer"
+                @click.stop="router.push(`/teacher/courses/${course.id}/homeworks`)"
               >
                 待评阅 {{ course.pending_grading_count }}
               </el-tag>

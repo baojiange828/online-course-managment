@@ -10,7 +10,10 @@ from app.routers import (
     auth_router,
     course_router,
     dict_router,
+    discussion_router,
+    homework_router,
     overview_router,
+    quiz_router,
     recommend_router,
     resource_router,
 )
@@ -36,6 +39,17 @@ FIELD_LABELS: dict[str, str] = {
     "status": "状态",
     "week_no": "授课周次",
     "name": "名称",
+    "description": "描述内容",
+    "deadline_at": "截止时间",
+    "max_score": "满分分值",
+    "final_score": "评分",
+    "stem": "题干内容",
+    "question_type": "题目类型",
+    "start_at": "开始时间",
+    "end_at": "截止时间",
+    "duration_minutes": "答题时长",
+    "max_attempts": "最大作答次数",
+    "content": "正文内容",
 }
 
 
@@ -150,6 +164,9 @@ def create_app() -> FastAPI:
     app.include_router(course_router.router, prefix=prefix)
     app.include_router(resource_router.router, prefix=prefix)
     app.include_router(recommend_router.router, prefix=prefix)
+    app.include_router(homework_router.router, prefix=prefix)
+    app.include_router(quiz_router.router, prefix=prefix)
+    app.include_router(discussion_router.router, prefix=prefix)
 
     return app
 

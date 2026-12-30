@@ -125,7 +125,7 @@
               size="small"
               @click="router.push(`/student/courses/${hw.course_id}/homeworks/${hw.homework_id}`)"
             >
-              去提交
+              {{ hw.is_overdue ? '查看详情' : '去提交' }}
             </el-button>
           </div>
         </div>

@@ -1,6 +1,6 @@
 # 在线课程管理系统（Online Course Management System）
 
-面向管理员、任课教师与学生的三端一体化在线课程管理与 AI 导学平台（当前已完成 **增量 1 / V1.0** 及 **26 表 3NF 数据库重构**）。
+面向管理员、任课教师与学生的三端一体化在线课程管理与 AI 导学平台（当前已完成 **增量 1 / V1.1** 与 **增量 2 / V2.0 教学业务全闭环**，涵盖作业布置/双模式提交/按班级导出 ZIP/评分发布、题库/手动与规则组卷/限时在线测验/主客观判分/错题自动沉淀、ECharts 成绩统计与 CSV/XLSX 导出、在线主题讨论与楼中楼回复）。
 
 ---
 
@@ -94,5 +94,8 @@ npm run dev
    ```
 3. **浏览器端到端（E2E）自动化测试（`Playwright`）**：
    ```powershell
+   # V1.1 核心平台、双角色注册与多标签防串号回归
    D:\anaconda\python.exe D:\course\tests_e2e\test_v1_e2e.py
+   # V2.0 作业、题库测验、ECharts 成绩统计与主题讨论全闭环
+   D:\anaconda\python.exe D:\course\tests_e2e\test_v2_e2e.py
    ```

@@ -35,6 +35,13 @@ MEDIA_EXTENSIONS: set[str] = {
     ".aac",
 }
 
+HOMEWORK_ATTACHMENT_EXTENSIONS: set[str] = {
+    ".docx",
+    ".pdf",
+    ".txt",
+    ".md",
+}
+
 ALLOWED_EXTENSIONS: set[str] = DOCUMENT_EXTENSIONS | MEDIA_EXTENSIONS
 
 MAX_DOCUMENT_SIZE = 20 * 1024 * 1024  # 20 MB
@@ -187,3 +194,115 @@ def delete_stored_file(relative_path: str, upload_root: Path | None = None) -> N
             target.unlink()
         except OSError:
             pass
+
+
+def validate_homework_attachment(filename: str) -> str:
+    ext = Path(filename).suffix.lower()
+    if ext not in HOMEWORK_ATTACHMENT_EXTENSIONS:
+        raise AppException(
+            ErrorCode.FILE_INVALID,
+            f"作业附件仅支持 DOCX、PDF、TXT、MD 格式，当前文件类型 '{ext or '未知'}' 不受支持",
+        )
+    return ext
+
+
+async def save_homework_attachment_file(
+    homework_id: int,
+    upload_file: UploadFile,
+    upload_root: Path | None = None,
+) -> StoredFileInfo:
+    display_name = sanitize_display_filename(upload_file.filename)
+    ext = validate_homework_attachment(display_name)
+    mime_type = guess_mime_type(display_name, upload_file.content_type)
+
+    root = (upload_root or get_upload_root()).resolve()
+    hw_dir = root / "homeworks" / str(homework_id)
+    hw_dir.mkdir(parents=True, exist_ok=True)
+
+    stored_name = f"{uuid.uuid4().hex}{ext}"
+    relative_path = f"homeworks/{homework_id}/{stored_name}"
+    target_path = resolve_safe_path(relative_path, upload_root=root)
+
+    total_size = 0
+    try:
+        with open(target_path, "wb") as out_f:
+            while True:
+                chunk = await upload_file.read(READ_CHUNK_SIZE)
+                if not chunk:
+                    break
+                total_size += len(chunk)
+                if total_size > MAX_DOCUMENT_SIZE:
+                    limit_mb = MAX_DOCUMENT_SIZE // (1024 * 1024)
+                    raise AppException(
+                        ErrorCode.FILE_INVALID,
+                        f"作业附件大小超出限制（上限 {limit_mb}MB）",
+                    )
+                out_f.write(chunk)
+    except Exception:
+        if target_path.exists():
+            try:
+                os.remove(target_path)
+            except OSError:
+                pass
+        raise
+    finally:
+        await upload_file.close()
+
+    return StoredFileInfo(
+        file_name=display_name,
+        file_path=relative_path,
+        file_size=total_size,
+        mime_type=mime_type,
+        is_media=False,
+    )
+
+
+def extract_text_from_homework_file(relative_path: str, upload_root: Path | None = None) -> str:
+    """Extract plain text from DOCX/PDF/TXT/MD homework attachments safely."""
+    if not relative_path:
+        return ""
+    try:
+        target = resolve_safe_path(relative_path, upload_root=upload_root)
+    except AppException:
+        return ""
+    if not target.exists() or not target.is_file():
+        return ""
+
+    ext = target.suffix.lower()
+    try:
+        if ext in {".txt", ".md"}:
+            raw = target.read_bytes()
+            for enc in ("utf-8", "utf-8-sig", "gb18030", "latin-1"):
+                try:
+                    return raw.decode(enc).strip()
+                except UnicodeDecodeError:
+                    continue
+            return ""
+        if ext == ".docx":
+            from docx import Document
+
+            doc = Document(str(target))
+            parts: list[str] = []
+            for p in doc.paragraphs:
+                txt = p.text.strip()
+                if txt:
+                    parts.append(txt)
+            for table in doc.tables:
+                for row in table.rows:
+                    cells = [c.text.strip() for c in row.cells if c.text.strip()]
+                    if cells:
+                        parts.append(" | ".join(cells))
+            return "\n".join(parts).strip()
+        if ext == ".pdf":
+            from pypdf import PdfReader
+
+            reader = PdfReader(str(target))
+            parts = []
+            for page in reader.pages:
+                txt = (page.extract_text() or "").strip()
+                if txt:
+                    parts.append(txt)
+            return "\n".join(parts).strip()
+    except Exception:
+        return ""
+    return ""

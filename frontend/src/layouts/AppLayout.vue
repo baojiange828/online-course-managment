@@ -289,17 +289,17 @@ const courseMenuItems = computed(() => {
     return [
       { key: 'resources', to: `/teacher/courses/${cid}/resources`, label: '章节与资源', icon: 'FolderOpened', badge: '' },
       { key: 'enrollments', to: `/teacher/courses/${cid}/enrollments`, label: '选课申请审批', icon: 'Finished', badge: '' },
-      { key: 'homeworks', to: `/teacher/courses/${cid}/homeworks`, label: '作业与智能评阅', icon: 'EditPen', badge: 'V2' },
-      { key: 'quizzes', to: `/teacher/courses/${cid}/quizzes`, label: '题库与测验', icon: 'DocumentChecked', badge: 'V2' },
-      { key: 'discussions', to: `/teacher/courses/${cid}/discussions`, label: '课程讨论管理', icon: 'ChatDotRound', badge: 'V2' },
+      { key: 'homeworks', to: `/teacher/courses/${cid}/homeworks`, label: '作业与智能评阅', icon: 'EditPen', badge: '' },
+      { key: 'quizzes', to: `/teacher/courses/${cid}/quizzes`, label: '题库与测验', icon: 'DocumentChecked', badge: '' },
+      { key: 'discussions', to: `/teacher/courses/${cid}/discussions`, label: '课程讨论管理', icon: 'ChatDotRound', badge: '' },
       { key: 'lesson-prep', to: `/teacher/courses/${cid}/lesson-prep`, label: '智能备课', icon: 'MagicStick', badge: 'V3' }
     ]
   }
   return [
     { key: 'resources', to: `/student/courses/${cid}/resources`, label: '教学资源', icon: 'FolderOpened', badge: '' },
-    { key: 'homeworks', to: `/student/courses/${cid}/homeworks`, label: '课程作业', icon: 'EditPen', badge: 'V2' },
-    { key: 'quizzes', to: `/student/courses/${cid}/quizzes`, label: '在线测验与成绩', icon: 'DocumentChecked', badge: 'V2' },
-    { key: 'discussions', to: `/student/courses/${cid}/discussions`, label: '课程主题讨论', icon: 'ChatDotRound', badge: 'V2' },
+    { key: 'homeworks', to: `/student/courses/${cid}/homeworks`, label: '课程作业', icon: 'EditPen', badge: '' },
+    { key: 'quizzes', to: `/student/courses/${cid}/quizzes`, label: '在线测验与成绩', icon: 'DocumentChecked', badge: '' },
+    { key: 'discussions', to: `/student/courses/${cid}/discussions`, label: '课程主题讨论', icon: 'ChatDotRound', badge: '' },
     { key: 'ai-tutor', to: `/student/courses/${cid}/ai-tutor`, label: 'AI导学与笔记', icon: 'ChatLineRound', badge: 'V3' },
     { key: 'wrong-questions', to: `/student/courses/${cid}/wrong-questions`, label: '错题靶向练习', icon: 'Aim', badge: 'V3' }
   ]

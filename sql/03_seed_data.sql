@@ -293,3 +293,200 @@ INSERT IGNORE INTO `homeworks` (
     '1. SQL 语法与聚合逻辑正确（60分）；2. ON 与 WHERE 语义对比清晰（40分）。',
     100.00, 1, DATE_ADD(NOW(), INTERVAL 5 DAY), 2
 );
+
+-- ============================================================================
+-- 13. 示例题库（question_bank：覆盖单选/多选/判断/简答四类题型）
+-- ============================================================================
+INSERT IGNORE INTO `question_bank` (
+    `id`, `course_id`, `chapter_id`, `knowledge_point_id`, `question_type`,
+    `stem`, `options_json`, `answer_json`, `analysis`, `difficulty`, `created_by`
+) VALUES
+(
+    1, 1, 2, 1, 'single_choice',
+    '在带头节点的单链表中，原地反转整个链表最优实现的时间复杂度与空间复杂度分别为？',
+    '[{"key":"A","text":"O(n), O(n)"},{"key":"B","text":"O(n), O(1)"},{"key":"C","text":"O(log n), O(1)"},{"key":"D","text":"O(n^2), O(1)"}]',
+    '"B"',
+    '使用三指针 prev/curr/next 单趟迭代反转链表，时间复杂度为 O(n)，额外空间为 O(1)。',
+    'easy', 2
+),
+(
+    2, 1, 3, 2, 'multi_choice',
+    '关于循环队列（容量为 capacity，队头 front，队尾 rear），以下说法正确的有哪些？',
+    '[{"key":"A","text":"预留一个空闲单元时，队满条件为 (rear + 1) % capacity == front"},{"key":"B","text":"使用长度变量 size 记录元素个数可充分利用全部存储单元"},{"key":"C","text":"循环队列在队尾插入元素的时间复杂度为 O(n)"},{"key":"D","text":"队空条件在预留单元方案下为 front == rear"}]',
+    '["A","B","D"]',
+    '循环队列入队与出队均为 O(1) 操作，C 选项错误。',
+    'medium', 2
+),
+(
+    3, 1, 5, 3, 'true_false',
+    '仅凭一棵二叉树的前序遍历序列和后序遍历序列，一定可以唯一确定该二叉树的结构。',
+    '[{"key":"true","text":"正确"},{"key":"false","text":"错误"}]',
+    'false',
+    '只有当结合中序遍历（前序+中序 或 后序+中序）时才能唯一重构一般二叉树。',
+    'medium', 2
+),
+(
+    4, 1, 6, 4, 'short_answer',
+    '简述 Dijkstra 单源最短路径算法的核心贪心思想，并说明为何它不能直接处理含负权边的图。',
+    NULL,
+    '"每次从未确定最短路径的顶点中选取当前距离起点最近的顶点 u 进行松弛操作。若存在负权边，后续经由其他路径可能使已确定顶点的距离进一步变小，破坏贪心最优子结构前提。"',
+    '核心要点：最近未访问点贪心选取 + 边松弛 + 负权边破坏已确定点的最短性假设。',
+    'hard', 2
+),
+(
+    5, 2, 8, 5, 'single_choice',
+    '在 SQL 中执行 A LEFT JOIN B 时，若希望保留 A 中所有未匹配行并对 B 表的有效状态进行过滤，过滤条件应写在？',
+    '[{"key":"A","text":"WHERE 子句"},{"key":"B","text":"ON 连接子句"},{"key":"C","text":"HAVING 子句"},{"key":"D","text":"ORDER BY 子句"}]',
+    '"B"',
+    '写在 ON 子句在连接匹配阶段过滤 B 表，未匹配行仍以 NULL 保留；写在 WHERE 中会过滤掉 NULL 行退化为内连接。',
+    'easy', 2
+),
+(
+    6, 2, 9, 6, 'multi_choice',
+    '关于 MySQL InnoDB 事务与 MVCC 机制，以下描述正确的有哪些？',
+    '[{"key":"A","text":"InnoDB 默认事务隔离级别为 REPEATABLE READ（可重复读）"},{"key":"B","text":"MVCC 依赖隐藏字段、Undo Log 版本链与 ReadView 实现非阻塞快照读"},{"key":"C","text":"READ UNCOMMITTED 隔离级别可彻底避免脏读"},{"key":"D","text":"Next-Key Lock 结合行锁与间隙锁防止当前读下的幻读"}]',
+    '["A","B","D"]',
+    'READ UNCOMMITTED 允许读取未提交事务的修改，无法避免脏读。',
+    'hard', 2
+),
+(
+    7, 2, 10, 7, 'true_false',
+    '对于联合索引 idx(a, b, c)，查询条件 WHERE a = 1 AND c = 3 可以同时走满 a 和 c 两列索引且不发生回表。',
+    '[{"key":"true","text":"正确"},{"key":"false","text":"错误"}]',
+    'false',
+    '根据最左前缀原则，跳过 b 列时 c 列无法直接利用索引有序性进行范围定位（仅可用于索引下推过滤）。',
+    'medium', 2
+),
+(
+    8, 2, 9, 6, 'short_answer',
+    '简述 InnoDB 中“快照读”与“当前读”的区别，并各举一个典型 SQL 语句示例。',
+    NULL,
+    '"快照读通过 MVCC 读取历史一致版本且不加锁，如普通 SELECT；当前读读取最新已提交记录并加锁，如 SELECT ... FOR UPDATE、UPDATE、DELETE。"',
+    '回答需涵盖加锁行为、版本来源及具体 SQL 示例。',
+    'medium', 2
+);
+
+-- ============================================================================
+-- 14. 示例在线测验与试卷构成（quizzes + quiz_questions）
+-- ============================================================================
+INSERT IGNORE INTO `quizzes` (
+    `id`, `course_id`, `chapter_id`, `title`, `description`,
+    `start_at`, `end_at`, `duration_minutes`, `total_score`, `max_attempts`, `status`, `created_by`
+) VALUES
+(
+    1, 1, 1, '阶段测验一：线性表、栈队列与二叉树',
+    '覆盖第1-3章核心数据结构与算法分析，包含单选、多选、判断与 1 道简答题。',
+    DATE_SUB(NOW(), INTERVAL 3 DAY), DATE_ADD(NOW(), INTERVAL 14 DAY),
+    45, 100.00, 2, 'published', 2
+),
+(
+    2, 2, 7, '阶段测验一：SQL查询、事务MVCC与索引优化',
+    '考察多表连接语义、InnoDB 隔离级别与联合索引最左前缀原则。',
+    DATE_SUB(NOW(), INTERVAL 3 DAY), DATE_ADD(NOW(), INTERVAL 14 DAY),
+    45, 100.00, 2, 'published', 2
+);
+
+INSERT IGNORE INTO `quiz_questions` (`id`, `quiz_id`, `question_id`, `score`, `sort_order`) VALUES
+(1, 1, 1, 25.00, 1),
+(2, 1, 2, 25.00, 2),
+(3, 1, 3, 20.00, 3),
+(4, 1, 4, 30.00, 4),
+(5, 2, 5, 25.00, 1),
+(6, 2, 6, 25.00, 2),
+(7, 2, 7, 20.00, 3),
+(8, 2, 8, 30.00, 4);
+
+-- ============================================================================
+-- 15. 示例部分学生已提交/已发布作业与测验成绩样本（保留 220101 待提交作业便于演示）
+-- ============================================================================
+INSERT IGNORE INTO `homework_submissions` (
+    `id`, `homework_id`, `student_id`, `content_text`, `extracted_text`,
+    `status`, `final_score`, `teacher_comment`, `graded_by`, `submit_count`, `submitted_at`, `published_at`
+) VALUES
+(
+    1, 1, 6,
+    '使用三指针 prev/curr/next 迭代完成带头节点链表反转，时间复杂度 O(n)，空间复杂度 O(1)；使用快慢指针检测环路。',
+    '使用三指针 prev/curr/next 迭代完成带头节点链表反转，时间复杂度 O(n)，空间复杂度 O(1)；使用快慢指针检测环路。',
+    'published', 94.00, '逻辑严谨，边界处理与复杂度分析非常完整！', 2, 1, DATE_SUB(NOW(), INTERVAL 1 DAY), NOW()
+),
+(
+    2, 1, 7,
+    '已实现链表反转与环检测代码，复杂度为 O(n)。',
+    '已实现链表反转与环检测代码，复杂度为 O(n)。',
+    'published', 78.00, '核心逻辑正确，建议补充空链表与单节点边界测试说明。', 2, 1, DATE_SUB(NOW(), INTERVAL 1 DAY), NOW()
+),
+(
+    3, 2, 6,
+    'SELECT cls.name, AVG(ce.final_score) ... 过滤条件写在 ON 中保留左表行，写在 WHERE 会过滤掉右表为 NULL 的记录。',
+    'SELECT cls.name, AVG(ce.final_score) ... 过滤条件写在 ON 中保留左表行，写在 WHERE 会过滤掉右表为 NULL 的记录。',
+    'published', 91.00, 'SQL 聚合语句规范，ON/WHERE 对比准确。', 2, 1, DATE_SUB(NOW(), INTERVAL 1 DAY), NOW()
+);
+
+INSERT IGNORE INTO `quiz_attempts` (
+    `id`, `quiz_id`, `student_id`, `attempt_no`, `status`,
+    `objective_score`, `subjective_score`, `total_score`, `started_at`, `submitted_at`, `graded_by`, `graded_at`
+) VALUES
+(
+    1, 1, 6, 1, 'graded',
+    70.00, 26.00, 96.00, DATE_SUB(NOW(), INTERVAL 2 DAY), DATE_SUB(NOW(), INTERVAL 2 DAY), 2, DATE_SUB(NOW(), INTERVAL 1 DAY)
+),
+(
+    2, 1, 7, 1, 'graded',
+    45.00, 20.00, 65.00, DATE_SUB(NOW(), INTERVAL 2 DAY), DATE_SUB(NOW(), INTERVAL 2 DAY), 2, DATE_SUB(NOW(), INTERVAL 1 DAY)
+),
+(
+    3, 2, 6, 1, 'graded',
+    70.00, 25.00, 95.00, DATE_SUB(NOW(), INTERVAL 2 DAY), DATE_SUB(NOW(), INTERVAL 2 DAY), 2, DATE_SUB(NOW(), INTERVAL 1 DAY)
+);
+
+INSERT IGNORE INTO `quiz_answers` (
+    `id`, `attempt_id`, `question_id`, `student_answer_json`, `is_correct`, `score`, `teacher_feedback`
+) VALUES
+(1,  1, 1, '"B"', 1, 25.00, NULL),
+(2,  1, 2, '["A","B","D"]', 1, 25.00, NULL),
+(3,  1, 3, 'false', 1, 20.00, NULL),
+(4,  1, 4, '"每次贪心选择当前最短路径顶点并松弛相邻边，负权边会导致已确定顶点的最短距离被后续更新打破。"', 1, 26.00, '阐述准确清晰。'),
+(5,  2, 1, '"B"', 1, 25.00, NULL),
+(6,  2, 2, '["A","C"]', 0, 0.00, NULL),
+(7,  2, 3, 'false', 1, 20.00, NULL),
+(8,  2, 4, '"贪心找最小边，但负权边可能出环。"', 1, 20.00, '基本理解贪心策略，负权边原因需更严谨。'),
+(9,  3, 5, '"B"', 1, 25.00, NULL),
+(10, 3, 6, '["A","B","D"]', 1, 25.00, NULL),
+(11, 3, 7, 'false', 1, 20.00, NULL),
+(12, 3, 8, '"快照读不加锁读取 MVCC 历史版本（普通 SELECT）；当前读加锁读取最新提交版本（FOR UPDATE/UPDATE）。"', 1, 25.00, '回答准确。');
+
+UPDATE `course_enrollments` SET `final_score` = 95.20 WHERE `course_id` = 1 AND `student_id` = 6;
+UPDATE `course_enrollments` SET `final_score` = 70.20 WHERE `course_id` = 1 AND `student_id` = 7;
+UPDATE `course_enrollments` SET `final_score` = 93.40 WHERE `course_id` = 2 AND `student_id` = 6;
+
+-- ============================================================================
+-- 16. 示例课程讨论主题与嵌套回复（discussion_topics + discussion_replies）
+-- ============================================================================
+INSERT IGNORE INTO `discussion_topics` (
+    `id`, `course_id`, `chapter_id`, `author_id`, `title`, `content`, `is_pinned`, `reply_count`
+) VALUES
+(
+    1, 1, 2, 2, '【课程答疑置顶】第1章单链表与循环队列常见问题汇总',
+    '欢迎各位同学在本帖下方提出实验一单链表反转、快慢指针判环以及循环队列边界条件相关的疑问，老师和助教会定期解答。',
+    1, 0
+),
+(
+    2, 1, 3, 5, '循环队列为什么通常要少用一个存储单元？',
+    '在看第1章微课视频时有个疑问：如果用 (rear + 1) % capacity == front 判满会浪费一个空间，工程里还有没有不浪费空间的办法？',
+    0, 0
+),
+(
+    3, 2, 9, 2, '【精华讨论】InnoDB 可重复读级别下真的完全没有幻读吗？',
+    '请结合课堂录音里提到的 MVCC 快照读与 Next-Key Lock 当前读机制，谈谈什么场景下仍可能观察到幻读现象。',
+    1, 0
+);
+
+INSERT IGNORE INTO `discussion_replies` (
+    `id`, `topic_id`, `parent_reply_id`, `author_id`, `content`
+) VALUES
+(1, 2, NULL, 2, '非常好的问题！如果不希望浪费空间，可以在队列结构体中额外维护一个 size 计数器（size == 0 为空，size == capacity 为满），或者增加一个 tag 标志位记录最近一次操作是入队还是出队。'),
+(2, 2, 1,    5, '明白了张老师！维护 size 变量实现起来也很直观，我去修改一下实验代码。'),
+(3, 3, NULL, 6, '在纯快照读下 ReadView 复用可以避免幻读；但如果事务中先快照读，随后执行了针对新插入数据的 UPDATE 当前读，就会把新行的 trx_id 改成当前事务导致后续快照读看到新行。');
+
+UPDATE `discussion_topics` t
+SET t.`reply_count` = (SELECT COUNT(*) FROM `discussion_replies` r WHERE r.`topic_id` = t.`id`);

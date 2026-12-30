@@ -332,3 +332,348 @@ export interface RecommendationCourseItem {
   reasons: string | string[]
   enrollment_status: EnrollmentStatus | null
 }
+
+// ==================== V2.0: Homework ====================
+export type SubmissionStatus = 'submitted' | 'ai_grading' | 'ai_draft' | 'published'
+
+export interface HomeworkSubmissionBrief {
+  id: number
+  homework_id: number
+  student_id: number
+  content_text?: string | null
+  attachment_name?: string | null
+  has_attachment: boolean
+  status: SubmissionStatus
+  final_score?: number | null
+  teacher_comment?: string | null
+  submit_count: number
+  submitted_at: string
+  published_at?: string | null
+  updated_at?: string | null
+}
+
+export interface HomeworkItem {
+  id: number
+  course_id: number
+  chapter_id?: number | null
+  chapter_title?: string | null
+  knowledge_point_id?: number | null
+  knowledge_point_name?: string | null
+  title: string
+  description: string
+  reference_answer?: string | null
+  grading_rubric?: string | null
+  max_score: number
+  allow_attachment: boolean
+  deadline_at: string
+  remaining_seconds: number
+  is_overdue: boolean
+  is_urgent: boolean
+  created_by: number
+  created_at: string
+  updated_at: string
+  total_students?: number | null
+  submitted_count?: number | null
+  graded_count?: number | null
+  my_submission?: HomeworkSubmissionBrief | null
+}
+
+export interface TeacherSubmissionItem {
+  id: number
+  homework_id: number
+  student_id: number
+  student_no: string
+  student_name: string
+  username: string
+  major_name?: string | null
+  class_id?: number | null
+  class_name?: string | null
+  content_text?: string | null
+  attachment_name?: string | null
+  has_attachment: boolean
+  extracted_text_preview?: string | null
+  status: SubmissionStatus
+  final_score?: number | null
+  teacher_comment?: string | null
+  graded_by?: number | null
+  submit_count: number
+  submitted_at: string
+  published_at?: string | null
+}
+
+export interface HomeworkSubmissionsResponse {
+  homework: HomeworkItem
+  classes: Array<{ id: number; name: string }>
+  items: TeacherSubmissionItem[]
+  total: number
+}
+
+// ==================== V2.0: Quiz & Grades ====================
+export type QuestionType = 'single_choice' | 'multi_choice' | 'true_false' | 'short_answer'
+export type QuizStatus = 'draft' | 'published' | 'closed'
+export type QuizAttemptStatus = 'in_progress' | 'submitted' | 'graded'
+
+export interface QuestionOptionItem {
+  key: string
+  text: string
+}
+
+export interface QuestionItem {
+  id: number
+  course_id: number
+  chapter_id: number
+  chapter_title?: string | null
+  knowledge_point_id: number
+  knowledge_point_name?: string | null
+  question_type: QuestionType
+  stem: string
+  options_json?: QuestionOptionItem[] | null
+  answer_json?: unknown
+  analysis?: string | null
+  difficulty: DifficultyLevel
+  created_by: number
+  created_at: string
+  updated_at?: string
+}
+
+export interface QuizItem {
+  id: number
+  course_id: number
+  chapter_id?: number | null
+  chapter_title?: string | null
+  title: string
+  description?: string | null
+  start_at: string
+  end_at: string
+  duration_minutes: number
+  total_score: number
+  max_attempts: number
+  status: QuizStatus
+  question_count: number
+  // Teacher fields
+  submitted_attempt_count?: number
+  pending_review_count?: number
+  // Student fields
+  used_attempts?: number
+  finished_attempts?: number
+  active_attempt_id?: number | null
+  latest_attempt_id?: number | null
+  latest_status?: QuizAttemptStatus | null
+  best_score?: number | null
+  can_start?: boolean
+  is_not_started_yet?: boolean
+  is_ended?: boolean
+  created_at: string
+}
+
+export interface QuizQuestionDetail extends QuestionItem {
+  quiz_question_id: number
+  question_id: number
+  score: number
+  sort_order: number
+}
+
+export interface QuizDetail extends QuizItem {
+  questions: QuizQuestionDetail[]
+}
+
+export interface QuizAttemptQuestion {
+  question_id: number
+  score: number
+  sort_order: number
+  question_type: QuestionType
+  stem: string
+  options_json?: QuestionOptionItem[] | null
+  difficulty: DifficultyLevel
+  chapter_title?: string | null
+  knowledge_point_name?: string | null
+  student_answer_json?: unknown
+  answer_json?: unknown
+  analysis?: string | null
+  is_correct?: boolean | null
+  earned_score?: number
+  teacher_feedback?: string | null
+}
+
+export interface QuizAttemptDetail {
+  id: number
+  quiz_id: number
+  course_id: number
+  quiz_title: string
+  quiz_total_score: number
+  duration_minutes: number
+  student_id: number
+  student_no: string
+  student_name: string
+  class_name: string
+  attempt_no: number
+  status: QuizAttemptStatus
+  objective_score: number
+  subjective_score: number
+  total_score: number
+  started_at: string
+  submitted_at?: string | null
+  graded_at?: string | null
+  remaining_seconds: number
+  questions: QuizAttemptQuestion[]
+}
+
+export interface QuizAttemptListItem {
+  id: number
+  quiz_id: number
+  student_id: number
+  student_no: string
+  student_name: string
+  major_name: string
+  class_id: number
+  class_name: string
+  attempt_no: number
+  status: QuizAttemptStatus
+  objective_score: number
+  subjective_score: number
+  total_score: number
+  pending_subjective_count: number
+  started_at: string
+  submitted_at?: string | null
+  graded_at?: string | null
+}
+
+export interface StudentCourseGradesData {
+  course_id: number
+  course_title: string
+  published_homework_count: number
+  avg_homework_score?: number | null
+  graded_quiz_count: number
+  avg_quiz_score?: number | null
+  final_score?: number | null
+  effective_hw_weight: number
+  effective_quiz_weight: number
+  homework_items: Array<{
+    homework_id: number
+    title: string
+    knowledge_point_name?: string | null
+    max_score: number
+    deadline_at: string
+    status: string
+    final_score?: number | null
+    teacher_comment?: string | null
+    submitted_at?: string | null
+    published_at?: string | null
+  }>
+  quiz_items: Array<{
+    quiz_id: number
+    title: string
+    total_score: number
+    attempt_count: number
+    max_attempts: number
+    status: string
+    objective_score?: number | null
+    subjective_score?: number | null
+    best_score?: number | null
+    latest_attempt_id?: number | null
+    submitted_at?: string | null
+  }>
+  wrong_questions: Array<{
+    id: number
+    question_id: number
+    question_type: QuestionType
+    stem: string
+    options_json?: QuestionOptionItem[] | null
+    answer_json: unknown
+    analysis?: string | null
+    last_wrong_answer_json?: unknown
+    knowledge_point_id: number
+    knowledge_point_name: string
+    chapter_id: number
+    chapter_title: string
+    wrong_count: number
+    is_mastered: boolean
+    last_wrong_at: string
+  }>
+}
+
+export interface TeacherCourseGradeStatsData {
+  course_id: number
+  course_title: string
+  summary: {
+    student_count: number
+    graded_count: number
+    avg_score?: number | null
+    max_score?: number | null
+    min_score?: number | null
+    pass_rate: number
+    excellent_rate: number
+    effective_hw_weight: number
+    effective_quiz_weight: number
+  }
+  class_stats: Array<{
+    class_id: number
+    class_name: string
+    major_id: number
+    major_name: string
+    student_count: number
+    graded_count: number
+    avg_score?: number | null
+    max_score?: number | null
+    min_score?: number | null
+    pass_rate: number
+    excellent_rate: number
+  }>
+  score_distribution: Array<{ label: string; count: number }>
+  knowledge_point_stats: Array<{
+    knowledge_point_id: number
+    knowledge_point_name: string
+    score_rate: number
+    sample_count: number
+  }>
+  students: Array<{
+    student_id: number
+    student_no: string
+    real_name: string
+    major_id: number
+    major_name: string
+    class_id: number
+    class_name: string
+    published_homework_count: number
+    avg_homework_score?: number | null
+    graded_quiz_count: number
+    avg_quiz_score?: number | null
+    final_score?: number | null
+  }>
+}
+
+// ==================== V2.0: Discussions ====================
+export interface DiscussionReplyItem {
+  id: number
+  topic_id: number
+  parent_reply_id?: number | null
+  parent_author_name?: string | null
+  author_id: number
+  author_name: string
+  author_username: string
+  author_role: UserRole
+  content: string
+  created_at: string
+  children: DiscussionReplyItem[]
+}
+
+export interface DiscussionTopicItem {
+  id: number
+  course_id: number
+  chapter_id?: number | null
+  chapter_title?: string | null
+  author_id: number
+  author_name: string
+  author_username: string
+  author_role: UserRole
+  title: string
+  content: string
+  is_pinned: boolean
+  reply_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface DiscussionTopicDetail extends DiscussionTopicItem {
+  replies: DiscussionReplyItem[]
+}
