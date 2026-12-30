@@ -155,7 +155,7 @@ class LlmClient:
 
         raise AppException(
             ErrorCode.AI_SERVICE_UNAVAILABLE,
-            f"云端大模型调用失败或超时，请稍后重试或切换为人工处理（{type(last_err).__name__ if last_err else 'Unavailable'}）",
+            "云端大模型调用失败或超时，请稍后重试或切换为人工处理",
         )
 
     async def generate_json(
@@ -249,7 +249,7 @@ class LlmClient:
 
         raise AppException(
             ErrorCode.AI_SERVICE_UNAVAILABLE,
-            f"云端大模型流式响应中断或超时，请稍后重试（{type(last_err).__name__ if last_err else 'Unavailable'}）",
+            "云端大模型流式响应中断或超时，请稍后重试",
         )
 
 

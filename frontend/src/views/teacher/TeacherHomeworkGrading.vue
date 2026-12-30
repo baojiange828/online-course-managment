@@ -81,6 +81,41 @@
       </div>
     </div>
 
+    <!-- Real-time Batch AI Grading Progress Banner -->
+    <div v-if="batchAiGrading" class="surface-card batch-progress-card">
+      <div class="batch-progress-head">
+        <div class="batch-progress-info">
+          <el-tag type="warning" effect="dark" size="small">AI 逐份预评进行中</el-tag>
+          <span class="batch-progress-text">
+            已完成 <strong>{{ batchProgress.done }}</strong> / {{ batchProgress.total }} 份
+            <template v-if="batchProgress.currentStudent">
+              · 当前正在预评：<strong>{{ batchProgress.currentStudent }}</strong>
+            </template>
+            （成功 {{ batchProgress.succeeded }} 份<template v-if="batchProgress.failed > 0">，失败 {{ batchProgress.failed }} 份</template>）
+          </span>
+        </div>
+        <div class="batch-progress-right">
+          <span class="batch-progress-tip">预计单份耗时 5～15 秒，请勿关闭页面</span>
+          <el-button
+            size="small"
+            type="danger"
+            plain
+            :disabled="batchCancelRequested"
+            @click="cancelRemainingBatchAiGrading"
+          >
+            {{ batchCancelRequested ? '正在停止...' : '停止剩余预评' }}
+          </el-button>
+        </div>
+      </div>
+      <el-progress
+        :percentage="batchProgressPercent"
+        :stroke-width="10"
+        status="warning"
+        striped
+        striped-flow
+      />
+    </div>
+
     <!-- Left 36% / Right 64% Grading Split -->
     <div class="grading-split">
       <!-- Left: Submission List with Multi-Select for Batch AI Pre-Grading -->
@@ -381,6 +416,24 @@ const exportingZip = ref(false)
 const savingGrade = ref(false)
 const batchAiGrading = ref(false)
 const singleAiGrading = ref(false)
+const batchCancelRequested = ref(false)
+const batchProgress = reactive({
+  total: 0,
+  done: 0,
+  succeeded: 0,
+  failed: 0,
+  currentStudent: ''
+})
+
+const batchProgressPercent = computed(() => {
+  if (batchProgress.total <= 0) return 0
+  return Math.min(100, Math.round((batchProgress.done / batchProgress.total) * 100))
+})
+
+function cancelRemainingBatchAiGrading() {
+  batchCancelRequested.value = true
+  ElMessage.info('将在当前这份作业预评完成后停止后续队列')
+}
 
 const homework = ref<HomeworkItem | null>(null)
 const classes = ref<Array<{ id: number; name: string }>>([])
@@ -537,26 +590,53 @@ async function handleBatchAiGrading() {
     ElMessage.warning('请先在左侧勾选需要 AI 预评的学生提交')
     return
   }
+  const targetIds = [...selectedSubIds.value]
   batchAiGrading.value = true
+  batchCancelRequested.value = false
+  batchProgress.total = targetIds.length
+  batchProgress.done = 0
+  batchProgress.succeeded = 0
+  batchProgress.failed = 0
+  batchProgress.currentStudent = ''
+
   try {
-    const res = await batchAiGradingApi(homeworkId.value, selectedSubIds.value)
-    if (res.failed > 0 && res.succeeded > 0) {
-      ElMessage.warning(
-        `批量 AI 预评完成：成功 ${res.succeeded} 份，失败 ${res.failed} 份（失败项已自动回退待批改状态）`
+    for (const subId of targetIds) {
+      if (batchCancelRequested.value) break
+      const stu = submissions.value.find((s) => s.id === subId)
+      batchProgress.currentStudent = stu ? `${stu.student_name}（${stu.student_no}）` : `#${subId}`
+      try {
+        const res = await batchAiGradingApi(homeworkId.value, [subId])
+        batchProgress.succeeded += res.succeeded
+        batchProgress.failed += res.failed
+      } catch {
+        batchProgress.failed += 1
+      } finally {
+        batchProgress.done += 1
+      }
+      await loadSubmissions()
+    }
+
+    const cancelledCount = targetIds.length - batchProgress.done
+    if (batchCancelRequested.value && cancelledCount > 0) {
+      ElMessage.info(
+        `已停止剩余预评：已完成 ${batchProgress.done} 份（成功 ${batchProgress.succeeded} 份，失败 ${batchProgress.failed} 份），跳过 ${cancelledCount} 份`
       )
-    } else if (res.failed > 0 && res.succeeded === 0) {
-      ElMessage.error(`AI 预评失败（${res.failed} 份），已自动回退待批改状态供人工批改`)
+    } else if (batchProgress.failed > 0 && batchProgress.succeeded > 0) {
+      ElMessage.warning(
+        `批量 AI 预评完成：成功 ${batchProgress.succeeded} 份，失败 ${batchProgress.failed} 份（失败项已自动回退待批改状态）`
+      )
+    } else if (batchProgress.failed > 0 && batchProgress.succeeded === 0) {
+      ElMessage.error(`AI 预评失败（${batchProgress.failed} 份），已自动回退待批改状态供人工批改`)
     } else {
       ElMessage.success(
-        `批量 AI 预评完成（共 ${res.succeeded} 份），请在右侧逐一复核微调后发布成绩`
+        `批量 AI 预评完成（共 ${batchProgress.succeeded} 份），请在右侧逐一复核微调后发布成绩`
       )
     }
     selectedSubIds.value = []
-    await loadSubmissions()
-  } catch {
-    await loadSubmissions()
   } finally {
     batchAiGrading.value = false
+    batchCancelRequested.value = false
+    batchProgress.currentStudent = ''
   }
 }
 
@@ -679,6 +759,40 @@ onMounted(loadSubmissions)
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.batch-progress-card {
+  margin-bottom: 16px;
+  padding: 14px 18px;
+  border-left: 4px solid #d97706;
+  background: #fffbeb;
+}
+
+.batch-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.batch-progress-info,
+.batch-progress-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.batch-progress-text {
+  font-size: 13.5px;
+  color: var(--text-primary);
+}
+
+.batch-progress-tip {
+  font-size: 12.5px;
+  color: #92400e;
 }
 
 .sub-list {

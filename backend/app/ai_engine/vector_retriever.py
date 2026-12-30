@@ -268,7 +268,7 @@ class VectorRetriever:
                 last_err = exc
         raise AppException(
             ErrorCode.AI_SERVICE_UNAVAILABLE,
-            f"云端向量化服务调用失败，请检查配置或切换为本地模式（{type(last_err).__name__}）",
+            "云端向量化服务调用失败，请检查配置或切换为本地模式",
         )
 
     def delete_resource_chunks(self, resource_id: int) -> None:

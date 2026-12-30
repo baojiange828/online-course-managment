@@ -159,7 +159,7 @@
         />
 
         <el-table :data="displayedResources" stripe border style="width: 100%" class="res-table">
-          <el-table-column label="资源标题与文件" min-width="180">
+          <el-table-column label="资源标题与文件" min-width="148">
             <template #default="{ row }">
               <div class="res-title-cell">{{ row.title }}</div>
               <div class="res-file-sub">
@@ -173,17 +173,17 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="类型" width="86">
+          <el-table-column label="类型" width="96">
             <template #default="{ row }">
               <el-tag size="small" effect="plain">{{ getResourceTypeLabel(row.resource_type) }}</el-tag>
             </template>
           </el-table-column>
 
-          <el-table-column label="所属章节" min-width="110" show-overflow-tooltip>
+          <el-table-column label="所属章节" min-width="96" show-overflow-tooltip>
             <template #default="{ row }">{{ getChapterName(row.chapter_id) }}</template>
           </el-table-column>
 
-          <el-table-column label="向量状态" width="96">
+          <el-table-column label="向量状态" width="92">
             <template #default="{ row }">
               <div class="vector-status-cell">
                 <el-tag :type="getVectorStatusMeta(row.vector_status).type" size="small">
@@ -200,7 +200,7 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="218">
+          <el-table-column label="操作" width="156">
             <template #default="{ row }">
               <div class="res-ops-row">
                 <el-button link type="primary" size="small" @click="handlePreviewResource(row)">
@@ -1218,6 +1218,14 @@ function openUrl(url: string) {
   gap: 7px;
 }
 
+.res-ops-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 4px;
+  column-gap: 8px;
+}
+
 .res-ops-row :deep(.el-button + .el-button) {
   margin-left: 0;
 }
@@ -1284,6 +1292,12 @@ function openUrl(url: string) {
   align-items: center;
   gap: 14px;
   color: var(--text-secondary);
+}
+
+@media (max-width: 1360px) {
+  .resource-workbench {
+    grid-template-columns: 270px minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 1120px) {

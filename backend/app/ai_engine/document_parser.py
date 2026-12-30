@@ -313,7 +313,7 @@ class DocumentParser:
                 else:
                     return ParseResult(
                         chunks=[],
-                        error_message=f"文档解析失败（{type(exc).__name__}），请检查文件是否损坏或补充讲稿文本",
+                        error_message="文档解析失败，请检查文件是否损坏或补充讲稿文本",
                     )
 
         # Append extra transcript if document also carries teacher notes

@@ -767,6 +767,7 @@ async function sendQaQuestion() {
           scrollChatBottom()
         },
         onDone: async (payload) => {
+          qaStreaming.value = false
           if (payload.session_id) {
             currentSessionId.value = payload.session_id
           }
@@ -781,6 +782,7 @@ async function sendQaQuestion() {
             .catch(() => {})
         },
         onError: (err) => {
+          qaStreaming.value = false
           qaError.value = err.message || 'AI 知识库问答失败，请稍后重试'
           if (!messages.value[assistantIndex].content) {
             messages.value[assistantIndex].content = `> ⚠️ ${qaError.value}`
@@ -866,9 +868,11 @@ async function startSummaryStream() {
           summaryCitations.value = sources
         },
         onDone: () => {
+          summaryStreaming.value = false
           ElMessage.success('课件重点摘要生成完成')
         },
         onError: (err) => {
+          summaryStreaming.value = false
           summaryError.value = err.message || '课件内容总结失败，请稍后重试'
           ElMessage.error(summaryError.value)
         }

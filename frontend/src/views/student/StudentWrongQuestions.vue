@@ -551,6 +551,7 @@ const selectedKpWrongQuestions = computed(() => {
 // Practice state
 const practiceLoading = ref(false)
 const practiceQuestions = ref<PracticeQuestionItem[]>([])
+let practiceReqSeq = 0
 const answers = reactive<Record<number, any>>({})
 const shortAnswerSelfCorrect = reactive<Record<number, boolean>>({})
 const checkResults = reactive<Record<number, PracticeCheckResponse>>({})
@@ -663,12 +664,15 @@ function triggerSelectedKpAiAnalysis() {
 }
 
 async function loadPracticeQuestions(kpId: number) {
+  const reqId = ++practiceReqSeq
+  practiceQuestions.value = []
   practiceLoading.value = true
   try {
     const list = await getWrongQuestionsPracticeApi(courseId.value, {
       knowledge_point_id: kpId,
       limit: 10
     })
+    if (reqId !== practiceReqSeq) return
     practiceQuestions.value = list
     list.forEach((q) => {
       if (answers[q.question_id] === undefined) {
@@ -679,12 +683,19 @@ async function loadPracticeQuestions(kpId: number) {
       }
     })
   } finally {
-    practiceLoading.value = false
+    if (reqId === practiceReqSeq) {
+      practiceLoading.value = false
+    }
   }
 }
 
 async function selectWeakKp(kp: WeakKnowledgePointDiagnosisItem) {
   selectedKp.value = kp
+  if (String(route.query.kpId || '') !== String(kp.knowledge_point_id)) {
+    router.replace({
+      query: { ...route.query, kpId: String(kp.knowledge_point_id) }
+    })
+  }
   await loadPracticeQuestions(kp.knowledge_point_id)
 }
 
@@ -799,6 +810,7 @@ async function triggerAiAnalysis(opts: {
           aiAnalysisContent.value += chunk
         },
         onDone: () => {
+          aiStreaming.value = false
           ElMessage.success('AI 错因解析生成完成')
           if (opts.wrong_question_id && diagnosis.value) {
             const wq = diagnosis.value.wrong_questions.find((w) => w.id === opts.wrong_question_id)
@@ -806,6 +818,7 @@ async function triggerAiAnalysis(opts: {
           }
         },
         onError: (err) => {
+          aiStreaming.value = false
           aiAnalysisError.value = err.message || 'AI 错因解析失败，请稍后重试'
           ElMessage.error(aiAnalysisError.value)
         }

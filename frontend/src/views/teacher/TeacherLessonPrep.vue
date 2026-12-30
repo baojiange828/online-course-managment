@@ -651,6 +651,7 @@ async function startGenerate() {
           scrollPreviewToBottom()
         },
         onDone: (payload) => {
+          streaming.value = false
           streamCompleted.value = true
           const structured = normalizeStructuredData(payload.structured_data)
           editableData.syllabus_md = structured.syllabus_md
@@ -659,6 +660,7 @@ async function startGenerate() {
           ElMessage.success('教学大纲与结构化章节已生成，可在下方审阅微调后一键导入')
         },
         onError: (err) => {
+          streaming.value = false
           streamError.value = err.message || '智能备课生成失败，请稍后重试'
           ElMessage.error(streamError.value)
         }
@@ -756,6 +758,8 @@ async function handleImport() {
       `成功导入 ${res.imported_chapters} 个章节、${res.imported_knowledge_points} 个知识点`
     )
     await courseContext.loadCourse(courseId.value, true)
+  } catch {
+    // 业务拦截提示已由全局请求拦截器统一弹出，避免控制台产生未捕获 Promise 异常
   } finally {
     importing.value = false
   }

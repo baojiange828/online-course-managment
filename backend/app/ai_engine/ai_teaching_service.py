@@ -244,7 +244,7 @@ class AiTeachingService:
             res.updated_at = datetime.now()
             db.add(res)
             db.commit()
-            msg = exc.message if isinstance(exc, AppException) else f"向量化入库失败（{type(exc).__name__}）"
+            msg = exc.message if isinstance(exc, AppException) else "向量化入库失败，请稍后重试或检查文件完整性"
             return ResourceIndexResponse(
                 resource_id=res.id,
                 course_id=res.course_id,
@@ -433,7 +433,7 @@ class AiTeachingService:
                     "error",
                     {
                         "code": ErrorCode.AI_SERVICE_UNAVAILABLE,
-                        "message": f"智能备课生成失败，请稍后重试（{type(exc).__name__}）",
+                        "message": "智能备课生成失败，请稍后重试",
                     },
                 )
 
@@ -1078,7 +1078,7 @@ class AiTeachingService:
                     "error",
                     {
                         "code": ErrorCode.AI_SERVICE_UNAVAILABLE,
-                        "message": f"AI 导学回答中断，请稍后重试（{type(exc).__name__}）",
+                        "message": "AI 导学回答中断，请稍后重试",
                     },
                 )
 
@@ -1251,7 +1251,7 @@ class AiTeachingService:
                     "error",
                     {
                         "code": ErrorCode.AI_SERVICE_UNAVAILABLE,
-                        "message": f"课件内容总结中断，请稍后重试（{type(exc).__name__}）",
+                        "message": "课件内容总结中断，请稍后重试",
                     },
                 )
 
@@ -2057,7 +2057,7 @@ class AiTeachingService:
                     "error",
                     {
                         "code": ErrorCode.AI_SERVICE_UNAVAILABLE,
-                        "message": f"AI 错因解析失败，请稍后重试（{type(exc).__name__}）",
+                        "message": "AI 错因解析失败，请稍后重试",
                     },
                 )
 
