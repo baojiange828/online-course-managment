@@ -9,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.config import settings
 from app.core.security import hash_password
+from app.core.session_manager import session_manager
 from app.main import app
 from app.models import Base, Classroom, Major, Student, Teacher, User
 from app.storage.database import get_db
@@ -211,10 +212,12 @@ def client(
     def _override_get_db() -> Generator[Session, None, None]:
         yield db_session
 
+    session_manager.clear_all()
     app.dependency_overrides[get_db] = _override_get_db
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+    session_manager.clear_all()
 
 
 def auth_headers(client: TestClient, user_code: str, password: str) -> dict[str, str]:

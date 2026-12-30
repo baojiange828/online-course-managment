@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user
+from app.core.deps import bearer_scheme, get_current_user
+from app.core.security import decode_token
 from app.models.user import User
 from app.schemas.auth import (
     LoginRequest,
@@ -44,3 +46,23 @@ def change_password(
 ):
     data = AuthService.change_password(db, current_user, req)
     return ok(data)
+
+
+@router.post("/logout")
+def logout(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    current_user: User = Depends(get_current_user),
+):
+    jti = None
+    if credentials is not None:
+        payload = decode_token(credentials.credentials, expected_scope="access")
+        jti = payload.get("jti")
+    data = AuthService.logout(current_user.id, jti)
+    return ok(data, message="已安全退出登录")
+
+
+@router.post("/heartbeat")
+def heartbeat(
+    _current_user: User = Depends(get_current_user),
+):
+    return ok({"alive": True})

@@ -1,8 +1,13 @@
+import uuid
+from datetime import datetime, timedelta, timezone
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.exceptions import AppException, ErrorCode
 from app.core.security import create_access_token, hash_password, verify_password
+from app.core.session_manager import session_manager
 from app.models.user import Student, Teacher, User
 from app.schemas.auth import (
     LoginRequest,
@@ -27,12 +32,31 @@ class AuthService:
         if not user.is_active:
             raise AppException(ErrorCode.FORBIDDEN, "当前账号已被停用，请联系管理员")
 
-        token = create_access_token(user_id=user.id, username=user.username, role=user.role)
+        if session_manager.has_active_session(user.id):
+            raise AppException(
+                ErrorCode.ACCOUNT_ALREADY_LOGGED_IN,
+                "该账号当前已处于登录状态，同一账号同时仅允许一处登录，请先退出后再试",
+            )
+
+        jti = uuid.uuid4().hex
+        expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.JWT_EXPIRE_MINUTES)
+        token = create_access_token(
+            user_id=user.id,
+            username=user.username,
+            role=user.role,
+            jti=jti,
+        )
+        session_manager.register_session(user.id, jti, expires_at)
         return LoginResponse(
             access_token=token,
             token_type="bearer",
             user=build_user_info(db, user),
         )
+
+    @staticmethod
+    def logout(user_id: int, jti: str | None = None) -> dict[str, bool]:
+        session_manager.release_session(user_id, jti)
+        return {"logged_out": True}
 
     @staticmethod
     def register_user(db: Session, req: RegisterRequest) -> UserInfo:

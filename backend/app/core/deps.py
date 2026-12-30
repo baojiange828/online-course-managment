@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppException, ErrorCode
 from app.core.security import decode_token
+from app.core.session_manager import session_manager
 from app.models.user import Course, CourseEnrollment, CourseTeacher, User
 from app.storage.database import get_db
 
@@ -29,6 +30,10 @@ def get_current_user(
         user_id = int(sub)
     except ValueError as exc:
         raise AppException(ErrorCode.UNAUTHORIZED, "无效的用户身份凭证") from exc
+
+    jti = payload.get("jti")
+    if not session_manager.validate_and_touch(user_id, jti):
+        raise AppException(ErrorCode.UNAUTHORIZED, "当前登录会话已退出或失效，请重新登录")
 
     user = db.get(User, user_id)
     if user is None:

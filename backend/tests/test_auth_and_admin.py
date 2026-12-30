@@ -205,8 +205,44 @@ def test_auth_login_dual_role_register_duplicate_username_and_friendly_errors(
     assert ok_pw.status_code == 200
     assert ok_pw.json()["data"]["updated"] is True
 
+    # Single-session enforcement: duplicate login while still active is rejected with 40905
+    dup_login = client.post(
+        "/api/v1/auth/login",
+        json={"user_code": "240101", "password": "NewPassword@123"},
+    )
+    assert dup_login.status_code == 409
+    assert dup_login.json()["code"] == 40905
+    assert "登录" in dup_login.json()["message"]
+
+    # Logout releases the session and invalidates old token immediately
+    r_logout = client.post("/api/v1/auth/logout", headers=stu_h)
+    assert r_logout.status_code == 200
+    assert client.get("/api/v1/auth/me", headers=stu_h).status_code == 401
+
     new_h = auth_headers(client, "240101", "NewPassword@123")
     assert client.get("/api/v1/auth/me", headers=new_h).status_code == 200
+    assert client.post("/api/v1/auth/heartbeat", headers=new_h).status_code == 200
+
+
+def test_single_session_idle_timeout_release(client: TestClient):
+    from app.core.session_manager import session_manager
+
+    h1 = auth_headers(client, "220101", "Student@123")
+    me = client.get("/api/v1/auth/me", headers=h1).json()["data"]
+    # Duplicate login blocked while active
+    r_block = client.post(
+        "/api/v1/auth/login",
+        json={"user_code": "220101", "password": "Student@123"},
+    )
+    assert r_block.status_code == 409
+    assert r_block.json()["code"] == 40905
+
+    # Simulate tab closed without logout -> idle TTL expires -> can log in again
+    session_manager.force_expire_idle_for_test(me["id"])
+    h2 = auth_headers(client, "220101", "Student@123")
+    assert client.get("/api/v1/auth/me", headers=h2).status_code == 200
+    # Old token stays invalid
+    assert client.get("/api/v1/auth/me", headers=h1).status_code == 401
 
 
 def test_rbac_enforcement(client: TestClient):

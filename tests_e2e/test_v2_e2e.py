@@ -443,6 +443,26 @@ def run_e2e():
             s_page.wait_for_selector("text=匹配 1 / 1 道错题", timeout=8000)
             print("[OK] 10. Student personal grades & dedicated wrong-questions tab with filters verified")
 
+            # ===== 5. Single-session check: duplicate login for same account shows red alert, logout releases it =====
+            dup_page = context.new_page()
+            attach_error_hooks(dup_page, "dup_student")
+            dup_page.goto(f"{base_url}/login", wait_until="networkidle")
+            dup_page.fill("input[placeholder*='学号']", "220101")
+            dup_page.fill("input[type='password']", "Student@123")
+            dup_page.click("button:has-text('立即登录')")
+            dup_page.wait_for_selector(".login-error-alert", timeout=8000)
+            assert "登录" in dup_page.locator(".login-error-alert").inner_text()
+
+            # Original student tab logs out -> duplicate tab can now log in
+            s_page.locator(".user-trigger").click()
+            s_page.locator(".el-dropdown-menu__item:has-text('退出登录')").click()
+            s_page.locator(".el-message-box button:has-text('确认退出')").click()
+            s_page.wait_for_url("**/login", timeout=8000)
+
+            dup_page.click("button:has-text('立即登录')")
+            dup_page.wait_for_url("**/student/overview", timeout=10000)
+            print("[OK] 11. Single-session login block (red alert) & logout release verified")
+
             browser.close()
     finally:
         server.should_exit = True

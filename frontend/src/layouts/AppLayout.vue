@@ -215,7 +215,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { getDefaultHomeByRole, useAuthStore } from '@/stores/auth'
@@ -398,7 +398,7 @@ async function handleUserCommand(command: string) {
         cancelButtonText: '取消',
         type: 'warning'
       })
-      auth.logout()
+      await auth.logout()
       courseContext.clearCourse()
       router.push('/login')
     } catch {
@@ -406,6 +406,16 @@ async function handleUserCommand(command: string) {
     }
   }
 }
+
+onMounted(() => {
+  if (auth.isAuthenticated) {
+    auth.startHeartbeat()
+  }
+})
+
+onBeforeUnmount(() => {
+  auth.stopHeartbeat()
+})
 </script>
 
 <style scoped>

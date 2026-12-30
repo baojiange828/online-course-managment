@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -31,6 +32,7 @@ def create_access_token(
     username: str,
     role: str,
     expires_minutes: int | None = None,
+    jti: str | None = None,
 ) -> str:
     expire_delta = timedelta(minutes=expires_minutes or settings.JWT_EXPIRE_MINUTES)
     now = datetime.now(timezone.utc)
@@ -39,6 +41,7 @@ def create_access_token(
         "username": username,
         "role": role,
         "scope": "access",
+        "jti": jti or uuid.uuid4().hex,
         "iat": int(now.timestamp()),
         "exp": int((now + expire_delta).timestamp()),
     }

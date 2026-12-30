@@ -31,3 +31,17 @@ export function changePasswordApi(payload: ChangePasswordPayload) {
     data: payload
   })
 }
+
+export function logoutApi() {
+  return request<{ logged_out: boolean }>({
+    url: '/auth/logout',
+    method: 'POST'
+  })
+}
+
+export function heartbeatApi() {
+  return request<{ alive: boolean }>({
+    url: '/auth/heartbeat',
+    method: 'POST'
+  })
+}

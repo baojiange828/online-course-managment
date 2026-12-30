@@ -2,7 +2,7 @@
   <div class="auth-page">
     <div class="auth-shell">
       <section class="auth-hero">
-        <div class="hero-badge">Online Course Management System · V1.0</div>
+        <div class="hero-badge">Online Course Management System · V2.0</div>
         <h1 class="hero-title">在线课程管理系统</h1>
         <p class="hero-desc">
           面向管理员、任课教师与学生的三端一体化智慧教学平台，覆盖教务授权、多形态教学资源学习与断点同步、以及个性化课程推荐。
@@ -29,6 +29,16 @@
           <h2>统一身份登录</h2>
           <p>请使用 6 位纯数字学号（学生）或 8 位纯数字工号（教师/管理员）登录</p>
         </div>
+
+        <el-alert
+          v-if="loginError"
+          :title="loginError"
+          type="error"
+          effect="dark"
+          show-icon
+          class="login-error-alert"
+          @close="loginError = ''"
+        />
 
         <el-form
           ref="formRef"
@@ -120,6 +130,7 @@ const auth = useAuthStore()
 
 const formRef = ref<FormInstance>()
 const loading = ref(false)
+const loginError = ref('')
 
 const form = reactive({
   user_code: '',
@@ -145,6 +156,7 @@ const rules: FormRules = {
 }
 
 function fillDemo(userCode: string, password: string) {
+  loginError.value = ''
   form.user_code = userCode
   form.password = password
   formRef.value?.clearValidate()
@@ -156,6 +168,7 @@ async function handleLogin() {
   const valid = await formRef.value.validate().catch(() => false)
   if (!valid) return
 
+  loginError.value = ''
   loading.value = true
   try {
     const res = await auth.login({
@@ -169,6 +182,12 @@ async function handleLogin() {
       router.replace(redirect)
     } else {
       router.replace(defaultHome)
+    }
+  } catch (err: unknown) {
+    if (err instanceof Error && err.message) {
+      loginError.value = err.message
+    } else {
+      loginError.value = '登录失败，请检查账号密码或登录状态'
     }
   } finally {
     loading.value = false
@@ -271,9 +290,14 @@ async function handleLogin() {
 }
 
 .auth-card-header p {
-  margin: 0 0 24px;
+  margin: 0 0 18px;
   font-size: 13px;
   color: var(--text-muted);
+}
+
+.login-error-alert {
+  margin-bottom: 16px;
+  border-radius: 8px;
 }
 
 .submit-btn {

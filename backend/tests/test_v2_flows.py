@@ -80,12 +80,13 @@ def _bootstrap_course_with_structure(client: TestClient) -> dict[str, int]:
         "s1_id": s1_id,
         "s2_id": s2_id,
         "s3_id": s3_id,
+        "t1_h": t1_h,
     }
 
 
 def test_homework_full_lifecycle_resubmit_overdue_zip_and_grade(client: TestClient):
     ctx = _bootstrap_course_with_structure(client)
-    t1_h = auth_headers(client, "20260001", "Teacher@123")
+    t1_h = ctx["t1_h"]
     s1_h = auth_headers(client, "220101", "Student@123")
     s3_h = auth_headers(client, "220103", "Student@123")
 
@@ -220,7 +221,7 @@ def test_homework_full_lifecycle_resubmit_overdue_zip_and_grade(client: TestClie
 
 def test_quiz_bank_auto_grading_subjective_wrong_questions_and_stats(client: TestClient):
     ctx = _bootstrap_course_with_structure(client)
-    t1_h = auth_headers(client, "20260001", "Teacher@123")
+    t1_h = ctx["t1_h"]
     s1_h = auth_headers(client, "220101", "Student@123")
 
     # 1. Create 4 question types
@@ -403,7 +404,7 @@ def test_quiz_bank_auto_grading_subjective_wrong_questions_and_stats(client: Tes
 
 def test_discussion_topics_nested_replies_and_teacher_moderation(client: TestClient):
     ctx = _bootstrap_course_with_structure(client)
-    t1_h = auth_headers(client, "20260001", "Teacher@123")
+    t1_h = ctx["t1_h"]
     s1_h = auth_headers(client, "220101", "Student@123")
     s2_h = auth_headers(client, "220102", "Student@123")
 
