@@ -356,23 +356,26 @@ def run_e2e() -> None:
             attach_error_listeners(tab_teacher, "tab-teacher")
             attach_error_listeners(tab_student, "tab-student")
 
-            # Tab 1: Admin login via demo chip
+            # Tab 1: Admin login
             tab_admin.goto(f"{base_url}/login", wait_until="networkidle")
-            tab_admin.locator(".demo-chip", has_text="10000001").click()
+            tab_admin.locator("input[placeholder*='学号']").fill("10000001")
+            tab_admin.locator("input[type='password']").fill("Admin@123")
             tab_admin.get_by_role("button", name="立即登录").click()
             tab_admin.wait_for_url(f"{base_url}/admin/overview", timeout=8000)
             tab_admin.wait_for_selector("text=平台运行总览", timeout=8000)
 
             # Tab 2: Teacher login in SAME browser context
             tab_teacher.goto(f"{base_url}/login", wait_until="networkidle")
-            tab_teacher.locator(".demo-chip", has_text="20260001").click()
+            tab_teacher.locator("input[placeholder*='学号']").fill("20260001")
+            tab_teacher.locator("input[type='password']").fill("Teacher@123")
             tab_teacher.get_by_role("button", name="立即登录").click()
             tab_teacher.wait_for_url(f"{base_url}/teacher/overview", timeout=8000)
             tab_teacher.wait_for_selector("text=数据结构与算法", timeout=8000)
 
             # Tab 3: Student login in SAME browser context
             tab_student.goto(f"{base_url}/login", wait_until="networkidle")
-            tab_student.locator(".demo-chip", has_text="220101").click()
+            tab_student.locator("input[placeholder*='学号']").fill("220101")
+            tab_student.locator("input[type='password']").fill("Student@123")
             tab_student.get_by_role("button", name="立即登录").click()
             tab_student.wait_for_url(f"{base_url}/student/overview", timeout=8000)
             tab_student.wait_for_selector("text=实验一：单链表反转", timeout=8000)

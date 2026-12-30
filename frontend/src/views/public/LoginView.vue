@@ -2,24 +2,24 @@
   <div class="auth-page">
     <div class="auth-shell">
       <section class="auth-hero">
-        <div class="hero-badge">Online Course Management System · V2.0</div>
+        <div class="hero-badge">智慧教学与在线学习平台</div>
         <h1 class="hero-title">在线课程管理系统</h1>
         <p class="hero-desc">
-          面向管理员、任课教师与学生的三端一体化智慧教学平台，覆盖教务授权、多形态教学资源学习与断点同步、以及个性化课程推荐。
+          一体化在线课程学习与教学管理平台，支持课程资源学习、作业测验、互动讨论与 AI 智能辅助。
         </p>
 
         <div class="hero-features">
           <div class="hero-feature-item">
             <el-icon><DataBoard /></el-icon>
-            <span>三端双层上下文工作台，全局总览与单课教学无缝切换</span>
+            <span>课程资源在线学习，随时同步阅读与播放进度</span>
           </div>
           <div class="hero-feature-item">
             <el-icon><VideoPlay /></el-icon>
-            <span>短期令牌安全预览 PDF 与音视频分段播放，实时同步学习断点</span>
+            <span>作业提交、在线测验与错题巩固一站式完成</span>
           </div>
           <div class="hero-feature-item">
             <el-icon><Compass /></el-icon>
-            <span>基于专业、标签与前置课相关性的可解释个性化课程推荐</span>
+            <span>个性课程推荐与 AI 导学助手，高效辅助学习</span>
           </div>
         </div>
       </section>
@@ -79,36 +79,6 @@
           </el-button>
         </el-form>
 
-        <div class="quick-demo-box">
-          <div class="quick-demo-title">演示测试账号一键填入（支持同浏览器多标签分别登录）</div>
-          <div class="quick-demo-grid">
-            <button
-              type="button"
-              class="demo-chip"
-              @click="fillDemo('10000001', 'Admin@123')"
-            >
-              <span class="demo-chip-role">管理员</span>
-              <span class="demo-chip-acc">10000001</span>
-            </button>
-            <button
-              type="button"
-              class="demo-chip"
-              @click="fillDemo('20260001', 'Teacher@123')"
-            >
-              <span class="demo-chip-role">任课教师</span>
-              <span class="demo-chip-acc">20260001</span>
-            </button>
-            <button
-              type="button"
-              class="demo-chip"
-              @click="fillDemo('220101', 'Student@123')"
-            >
-              <span class="demo-chip-role">学生</span>
-              <span class="demo-chip-acc">220101</span>
-            </button>
-          </div>
-        </div>
-
         <div class="auth-footer">
           <span>还没有账号？</span>
           <router-link to="/register">立即注册（学生 / 教师）</router-link>
@@ -153,14 +123,6 @@ const rules: FormRules = {
     }
   ],
   password: [{ required: true, message: '请输入登录密码', trigger: 'blur' }]
-}
-
-function fillDemo(userCode: string, password: string) {
-  loginError.value = ''
-  form.user_code = userCode
-  form.password = password
-  formRef.value?.clearValidate()
-  ElMessage.info(`已填入测试账号 ${userCode}`)
 }
 
 async function handleLogin() {

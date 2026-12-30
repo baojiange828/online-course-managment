@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">平台运行总览</h1>
-        <p class="page-subtitle">实时聚合全平台师生规模、课程建设与教务分班授权动态</p>
       </div>
       <div class="header-actions">
         <el-button plain @click="loadOverview">

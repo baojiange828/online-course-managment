@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">教学概览</h1>
-        <p class="page-subtitle">汇总您负责的全部授课课程指标、资源建设情况与待复核作业提醒</p>
       </div>
       <div class="header-actions">
         <el-button plain @click="loadOverview">

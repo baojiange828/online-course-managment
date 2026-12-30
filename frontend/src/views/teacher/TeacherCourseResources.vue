@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">章节与教学资源管理</h1>
-        <p class="page-subtitle">维护课程多级章节树与知识点标签，上传 PDF / PPTX / DOCX / 音视频资源及讲稿文本</p>
       </div>
       <div class="header-actions">
         <el-button plain @click="openCreateChapter(null)">

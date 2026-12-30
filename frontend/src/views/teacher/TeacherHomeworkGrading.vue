@@ -222,7 +222,7 @@
             :closable="false"
             style="margin-bottom: 16px"
             title="AI 智能预评进行中"
-            description="系统正在执行 PII 脱敏并调用 DeepSeek 大模型生成建议得分与分项扣分明细，请稍候片刻后点击刷新查看结果。"
+            description="AI 正在分析学生作答并生成建议得分与扣分说明，请稍候片刻后点击刷新查看结果。"
           />
 
           <!-- AI Pre-Grading Review Card -->
@@ -492,12 +492,12 @@ function isSubmissionTruncated(sub: TeacherSubmissionItem): boolean {
 
 function formatPiiSummary(summary?: string | Record<string, number> | null): string {
   if (!summary) {
-    return '外发 DeepSeek API 前已由后端 PII 脱敏引擎自动隐藏学生姓名、学号、手机号与邮箱。'
+    return '提交分析前已自动隐藏学生姓名、学号、手机号与邮箱等个人隐私信息。'
   }
   if (typeof summary === 'string') return summary
   const entries = Object.entries(summary).filter(([, v]) => Number(v) > 0)
   if (!entries.length) {
-    return '外发前已执行 PII 脱敏校验，未检测到额外敏感个人信息。'
+    return '已完成隐私检查，未检测到额外敏感个人信息。'
   }
   const labelMap: Record<string, string> = {
     name: '姓名',
@@ -509,7 +509,7 @@ function formatPiiSummary(summary?: string | Record<string, number> | null): str
     total: '合计'
   }
   const parts = entries.map(([k, v]) => `${labelMap[k] || k} ${v} 处`)
-  return `外发前已完成 PII 隐私脱敏（${parts.join('、')}）。`
+  return `已自动隐藏敏感个人信息（${parts.join('、')}）。`
 }
 
 function toggleSelectSub(id: number, checked: boolean) {

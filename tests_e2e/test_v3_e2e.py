@@ -810,7 +810,7 @@ def run_e2e() -> None:
             s_page.wait_for_selector("text=实验一：循环队列实现与复杂度分析", timeout=8000)
 
             # Trigger AI streaming wrong-cause analysis
-            s_page.locator(".practice-card").first.locator("button:has-text('AI 流式错因解析')").click()
+            s_page.locator(".practice-card").first.locator("button:has-text('AI 错因解析')").click()
             s_page.wait_for_selector("text=错误根因剖析", timeout=10000)
             s_page.wait_for_selector("text=AI 错因解析生成完成", timeout=10000)
             s_page.evaluate("() => window.scrollTo(0, 140)")

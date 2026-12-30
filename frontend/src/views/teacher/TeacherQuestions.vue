@@ -16,7 +16,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">课程知识点题库管理</h1>
-        <p class="page-subtitle">按章节、知识点、题型与难度维护单选题、多选题、判断题与简答题</p>
       </div>
       <div class="header-actions">
         <el-button plain @click="loadQuestions">
@@ -264,7 +263,7 @@
           type="info"
           :closable="false"
           show-icon
-          title="支持上传任意排版的 DOCX / PDF / TXT / MD 试卷，或直接粘贴题目文本。DeepSeek 将自动识别单选、多选、判断与简答题并匹配本课章节知识点，由您审阅微调后再一键入库。"
+          title="支持上传 DOCX / PDF / TXT / MD 试卷，或直接粘贴题目文本。AI 将自动识别题型并匹配本课章节知识点，由您审阅微调后再批量入库。"
           style="margin-bottom: 16px"
         />
 
@@ -501,7 +500,7 @@
         <template v-if="aiStep === 'input'">
           <el-button @click="aiDialogVisible = false">取消</el-button>
           <el-button type="primary" :loading="aiParsing" @click="runAiParse">
-            {{ aiParsing ? 'DeepSeek 正在解析试卷...' : '开始 AI 智能解析' }}
+            {{ aiParsing ? 'AI 正在解析试卷...' : '开始 AI 智能解析' }}
           </el-button>
         </template>
         <template v-else>

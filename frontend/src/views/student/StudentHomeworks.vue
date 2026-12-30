@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">课程作业</h1>
-        <p class="page-subtitle">查看本课程全部作业要求与截止倒计时，支持在线文本与白名单文档双模式提交</p>
       </div>
       <el-button plain @click="loadHomeworks">
         <el-icon><Refresh /></el-icon>

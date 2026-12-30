@@ -3,9 +3,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">个性化课程推荐</h1>
-        <p class="page-subtitle">
-          综合专业培养方向（50%）、标签与前置课相关性（30%）及同专业选课热度（20%）智能排序，已自动排除已选课程
-        </p>
       </div>
       <el-button plain @click="loadRecommendations">
         <el-icon><Refresh /></el-icon>
@@ -75,7 +72,7 @@
             <template v-else-if="item.enrollment_status === 'pending'">
               <el-button type="warning" plain disabled style="width: 100%">
                 <el-icon><Clock /></el-icon>
-                已提交选课申请 · 待管理员审核
+                已提交选课申请 · 待任课教师审核
               </el-button>
             </template>
             <template v-else>
@@ -146,7 +143,7 @@ async function handleApply(item: RecommendationCourseItem) {
   try {
     await requestEnrollCourseApi(item.course_id)
     item.enrollment_status = 'pending'
-    ElMessage.success(`已提交《${item.title}》选课申请，请等待管理员审核`)
+    ElMessage.success(`已提交《${item.title}》选课申请，请等待任课教师审核`)
   } finally {
     applyingId.value = null
   }

@@ -17,8 +17,8 @@
       <div>
         <h1 class="page-title">课程成绩统计看板</h1>
         <p class="page-subtitle">
-          当前加权公式：作业 {{ Math.round((stats?.summary.effective_hw_weight ?? 0.4) * 100) }}% +
-          测验 {{ Math.round((stats?.summary.effective_quiz_weight ?? 0.6) * 100) }}%（单项缺失自动折算 100%）
+          综合成绩构成：作业 {{ Math.round((stats?.summary.effective_hw_weight ?? 0.4) * 100) }}% +
+          测验 {{ Math.round((stats?.summary.effective_quiz_weight ?? 0.6) * 100) }}%
         </p>
       </div>
       <div class="header-actions">

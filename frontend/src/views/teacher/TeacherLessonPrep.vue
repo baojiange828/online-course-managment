@@ -3,9 +3,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">AI 智能备课工作台</h1>
-        <p class="page-subtitle">
-          输入课程主题与教学目标，基于 DeepSeek 流式生成教学大纲与周次知识点树，审阅微调后一键事务导入课程
-        </p>
       </div>
       <div class="header-actions">
         <el-tag v-if="hasSavedDraft" size="default" type="info" effect="plain">
@@ -35,7 +32,6 @@
       <section class="surface-card form-card">
         <div class="section-header">
           <h2 class="section-title">备课参数设定</h2>
-          <el-tag size="small" effect="plain" type="primary">DeepSeek SSE 流式生成</el-tag>
         </div>
 
         <el-form
@@ -115,7 +111,7 @@
             @click="stopGenerate"
           >
             <el-icon><VideoPause /></el-icon>
-            停止流式生成
+            停止生成
           </el-button>
         </div>
 
@@ -136,7 +132,7 @@
           <div class="preview-title-wrap">
             <h2 class="section-title">实时教学大纲与周进度预览</h2>
             <el-tag v-if="streaming" type="primary" size="small" effect="dark" class="pulse-tag">
-              AI 流式生成中...
+              AI 生成中...
             </el-tag>
             <el-tag v-else-if="streamCompleted" type="success" size="small" effect="light">
               生成完成
@@ -173,7 +169,7 @@
             <el-icon :size="40" color="#9cb0c9"><MagicStick /></el-icon>
             <p class="stream-empty-title">准备就绪，等待生成教学大纲</p>
             <p class="stream-empty-sub">
-              在左侧填写课程主题、教学目标、总学时和授课周数后点击生成，AI 将流式输出大纲并在结束后自动填充下方可编辑的章节与知识点结构。
+              在左侧填写课程主题、教学目标、总学时和授课周数后点击生成，AI 将自动生成教学大纲与可编辑的章节知识点结构。
             </p>
           </div>
         </div>
@@ -187,7 +183,7 @@
           <h2 class="section-title">结构化大纲与章节知识点审阅微调</h2>
           <p class="structured-sub">
             共 <strong>{{ editableData.chapters.length }}</strong> 个章节、
-            <strong>{{ totalEditableKps }}</strong> 个知识点；可直接增删改后一键事务导入至当前课程
+            <strong>{{ totalEditableKps }}</strong> 个知识点；可直接增删改后导入至当前课程
           </p>
         </div>
         <div class="structured-head-ops">
@@ -676,7 +672,7 @@ async function startGenerate() {
 function stopGenerate() {
   abortController?.abort()
   streaming.value = false
-  ElMessage.info('已停止流式生成')
+  ElMessage.info('已停止生成')
   if (streamMarkdown.value && !showStructuredEditor.value) {
     editableData.syllabus_md = streamMarkdown.value
     showStructuredEditor.value = true

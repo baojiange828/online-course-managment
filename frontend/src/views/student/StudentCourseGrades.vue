@@ -17,7 +17,7 @@
       <div>
         <h1 class="page-title">个人课程成绩概况</h1>
         <p class="page-subtitle">
-          当前加权公式：作业 {{ Math.round((grades?.effective_hw_weight ?? 0.4) * 100) }}% +
+          综合成绩构成：作业 {{ Math.round((grades?.effective_hw_weight ?? 0.4) * 100) }}% +
           测验 {{ Math.round((grades?.effective_quiz_weight ?? 0.6) * 100) }}%
         </p>
       </div>
@@ -33,7 +33,7 @@
         <div>
           <div class="kpi-label">课程综合成绩</div>
           <div class="kpi-value">{{ formatScore(grades?.final_score) }}</div>
-          <div class="kpi-sub">作业与测验加权实时汇总</div>
+          <div class="kpi-sub">课程综合评定成绩</div>
         </div>
         <div class="kpi-icon" style="background: #eaf0f8; color: #1b365d">
           <el-icon><Trophy /></el-icon>

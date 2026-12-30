@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">用户管理</h1>
-        <p class="page-subtitle">维护管理员、任课教师与学生账号信息、专业班级关联及启停状态</p>
       </div>
       <el-button type="primary" @click="openCreateDialog">
         <el-icon><Plus /></el-icon>

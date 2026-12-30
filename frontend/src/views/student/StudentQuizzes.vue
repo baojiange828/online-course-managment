@@ -16,7 +16,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">在线测验</h1>
-        <p class="page-subtitle">在规定开放窗口内限时参加课程测验，交卷后即时查看客观题得分与错题解析</p>
       </div>
       <el-button plain @click="loadQuizzes">
         <el-icon><Refresh /></el-icon>

@@ -3,13 +3,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">{{ canManage ? '课程讨论管理' : '课程主题讨论' }}</h1>
-        <p class="page-subtitle">
-          {{
-            canManage
-              ? '与学生围绕课程重难点开展主题交流与楼中楼回复，支持精华置顶、修改与删除管理'
-              : '发布学习疑问或心得，与任课教师及同学开展楼层互动交流'
-          }}
-        </p>
       </div>
       <div class="header-actions">
         <el-button plain @click="loadTopics">

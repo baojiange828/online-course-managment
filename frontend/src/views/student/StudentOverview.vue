@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">学习概览</h1>
-        <p class="page-subtitle">跨课程聚合待提交作业倒计时、实时学习进度与薄弱知识点补习提醒</p>
       </div>
       <div class="header-actions">
         <el-button plain @click="loadOverview">
@@ -39,7 +38,7 @@
           >
             {{ overview?.pending_homework_count ?? 0 }}
           </div>
-          <div class="kpi-sub">跨课程未提交任务</div>
+          <div class="kpi-sub">待提交课程作业</div>
         </div>
         <div class="kpi-icon" style="background: #fef2f2; color: #dc2626">
           <el-icon><AlarmClock /></el-icon>
@@ -50,7 +49,7 @@
         <div>
           <div class="kpi-label">平均学习进度</div>
           <div class="kpi-value">{{ formatPercent(overview?.avg_progress_percent) }}%</div>
-          <div class="kpi-sub">按课程资源完成率实时统计</div>
+          <div class="kpi-sub">已完成课程资源占比</div>
         </div>
         <div class="kpi-icon" style="background: #f0fdfa; color: #0d9488">
           <el-icon><TrendCharts /></el-icon>
@@ -66,7 +65,7 @@
           >
             {{ overview?.weak_kp_count ?? 0 }}
           </div>
-          <div class="kpi-sub">作业+测验双源诊断</div>
+          <div class="kpi-sub">建议重点复习</div>
         </div>
         <div class="kpi-icon" style="background: #fffbeb; color: #d97706">
           <el-icon><Aim /></el-icon>
@@ -80,7 +79,6 @@
       <section class="surface-card pending-card">
         <div class="section-header">
           <h2 class="section-title">待提交作业总览</h2>
-          <el-tag size="small" type="info" effect="plain">按截止时间升序 · 24h 内临期高亮</el-tag>
         </div>
 
         <div v-if="overview?.pending_homeworks?.length" class="hw-list">
@@ -180,7 +178,6 @@
         <section class="surface-card">
           <div class="section-header">
             <h2 class="section-title">薄弱知识点提醒</h2>
-            <el-tag size="small" type="warning" effect="plain">双源诊断</el-tag>
           </div>
 
           <div v-if="overview?.weak_knowledge_points?.length" class="weak-list">

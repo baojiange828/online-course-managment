@@ -16,7 +16,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">本课错题记录与解析</h1>
-        <p class="page-subtitle">独立归集本课程测验自动沉淀的错题，支持按知识点、题型与题目难度精准筛选复习</p>
       </div>
       <div style="display: flex; gap: 10px">
         <el-button

@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">课程教学资源学习</h1>
-        <p class="page-subtitle">在线预览 PDF 课件、分段播放音视频并自动保存学习断点与完成进度</p>
       </div>
       <div class="course-progress-pill" v-if="totalResourceCount > 0">
         <span>本课学习进度：</span>
@@ -212,9 +211,8 @@
                   @pause="onMediaPause"
                   @ended="onMediaEnded"
                 />
-                <div class="media-status-bar">
-                  <span>支持 HTTP Range 拖动分段播放 · 每 10 秒及暂停/结束时自动同步学习断点</span>
-                  <span v-if="lastSyncedSec > 0">最近同步断点：{{ formatDuration(lastSyncedSec) }}</span>
+                <div v-if="lastSyncedSec > 0" class="media-status-bar">
+                  <span>已同步播放进度：{{ formatDuration(lastSyncedSec) }}</span>
                 </div>
               </div>
 

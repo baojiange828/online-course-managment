@@ -16,7 +16,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">组卷与在线测验管理</h1>
-        <p class="page-subtitle">支持手动选题与按题型/难度规则自动组卷、配置限时窗口，并提供主观题人工评阅抽屉</p>
       </div>
       <div class="header-actions">
         <el-button plain @click="loadQuizzes">

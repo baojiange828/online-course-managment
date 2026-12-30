@@ -3,9 +3,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">课程 AI 导学与结构化笔记</h1>
-        <p class="page-subtitle">
-          基于当前课程隔离的向量知识库，提供带出处的流式问答、课件重点总结及可编辑/导出的 Markdown 学习笔记
-        </p>
       </div>
       <div class="subnav-tabs">
         <button
@@ -155,7 +152,7 @@
             </div>
             <h3>本课程专属 AI 知识库导学</h3>
             <p>
-              提问将严格检索当前课程已向量化的课件、讲义与音视频讲稿切片，流式回答并标明资料出处。
+              围绕本课程课件与讲义随时提问，AI 将结合课程资料为您解答并标明参考出处。
             </p>
             <div class="quick-prompts">
               <button
@@ -292,7 +289,7 @@
         <div class="section-header">
           <div style="display: flex; align-items: center; gap: 10px">
             <h2 class="section-title">课件重点摘要结果</h2>
-            <el-tag v-if="summaryStreaming" type="primary" size="small" effect="dark">流式生成中...</el-tag>
+            <el-tag v-if="summaryStreaming" type="primary" size="small" effect="dark">生成中...</el-tag>
           </div>
           <div v-if="summaryContent" class="summary-ops">
             <el-button

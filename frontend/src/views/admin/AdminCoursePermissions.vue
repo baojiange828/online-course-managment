@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">课程与权限分配</h1>
-        <p class="page-subtitle">左侧管理课程目录，右侧配置多教师授权与按班级/学生批量注册（学生自主选课申请由任课教师审批）</p>
       </div>
       <el-button type="primary" @click="openCreateCourse">
         <el-icon><Plus /></el-icon>
@@ -92,7 +91,7 @@
             <el-tab-pane label="任课教师授权" name="teachers">
               <div class="tab-section">
                 <div class="tab-tip">
-                  支持一课多教师协同授课，至少指定一位主讲教师（Lead）。修改后请点击“保存教师授权”。
+                  至少指定一位主讲教师，修改后点击“保存教师授权”生效。
                 </div>
 
                 <div class="add-teacher-bar">

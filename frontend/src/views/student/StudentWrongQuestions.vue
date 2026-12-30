@@ -3,9 +3,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">错题诊断与靶向巩固练习</h1>
-        <p class="page-subtitle">
-          打通“课程作业低分 + 在线测验错题”双源薄弱知识点诊断，直达推荐补习资源、靶向刷题与 AI 流式错因解析
-        </p>
       </div>
       <div class="header-actions">
         <el-button plain @click="loadDiagnosis">
@@ -23,14 +20,14 @@
     <div class="kpi-grid-3">
       <div class="kpi-card">
         <div>
-          <div class="kpi-label">双源薄弱知识点</div>
+          <div class="kpi-label">薄弱知识点</div>
           <div
             class="kpi-value"
             :style="{ color: (diagnosis?.summary?.weak_kp_count || 0) > 0 ? '#d97706' : '#1b365d' }"
           >
             {{ diagnosis?.summary?.weak_kp_count ?? weakKps.length }}
           </div>
-          <div class="kpi-sub">合并作业低分与未掌握测验错题</div>
+          <div class="kpi-sub">需重点巩固的知识点</div>
         </div>
         <div class="kpi-icon" style="background: #fffbeb; color: #d97706">
           <el-icon><Aim /></el-icon>
@@ -46,7 +43,7 @@
           >
             {{ diagnosis?.summary?.unmastered_wrong_count ?? 0 }}
           </div>
-          <div class="kpi-sub">答对靶向练习题可自动更新掌握状态</div>
+          <div class="kpi-sub">尚未掌握的测验错题</div>
         </div>
         <div class="kpi-icon" style="background: #fef2f2; color: #dc2626">
           <el-icon><Warning /></el-icon>
@@ -57,7 +54,7 @@
         <div>
           <div class="kpi-label">低分薄弱作业</div>
           <div class="kpi-value">{{ diagnosis?.summary?.weak_homework_count ?? 0 }}</div>
-          <div class="kpi-sub">已发布且得分率低于 70% 的作业</div>
+          <div class="kpi-sub">得分率低于 70% 的作业</div>
         </div>
         <div class="kpi-icon" style="background: #eaf0f8; color: #1b365d">
           <el-icon><EditPen /></el-icon>
@@ -70,8 +67,7 @@
       <!-- (a) Dual-Source Weak Knowledge Points Ranking Cards -->
       <aside class="surface-card rank-pane">
         <div class="section-header">
-          <h2 class="section-title">双源薄弱知识点排行</h2>
-          <el-tag size="small" type="warning" effect="plain">点击展开补习</el-tag>
+          <h2 class="section-title">薄弱知识点排行</h2>
         </div>
 
         <div class="rank-list">
@@ -152,7 +148,7 @@
                 @click="triggerSelectedKpAiAnalysis"
               >
                 <el-icon><MagicStick /></el-icon>
-                AI 流式错因解析
+                AI 错因解析
               </el-button>
             </div>
 
@@ -241,7 +237,7 @@
           <section v-if="aiAnalysisOpen" class="surface-card ai-analysis-card">
             <div class="section-header">
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
-                <h2 class="section-title">AI 流式错因解析 · {{ aiAnalysisTitle }}</h2>
+                <h2 class="section-title">AI 错因解析 · {{ aiAnalysisTitle }}</h2>
                 <el-tag v-if="aiStreaming" type="primary" size="small" effect="dark">解析生成中...</el-tag>
                 <el-tag v-else-if="aiAnalysisContent" type="success" size="small" effect="light">
                   已生成
@@ -354,7 +350,7 @@
                     "
                   >
                     <el-icon><MagicStick /></el-icon>
-                    AI 流式错因解析
+                    AI 错因解析
                   </el-button>
                 </div>
 
@@ -363,7 +359,7 @@
                 <!-- Show persisted AI diagnosis preview if available -->
                 <div v-if="getSavedAiDiagnosis(q.question_id)" class="saved-diag-hint">
                   <el-icon color="#1b365d"><InfoFilled /></el-icon>
-                  <span>已保存历史 AI 错因解析，点击右侧可查看或重新流式生成。</span>
+                  <span>已保存历史 AI 错因解析，点击右侧可查看或重新生成。</span>
                   <el-button
                     link
                     type="primary"
@@ -459,7 +455,7 @@
                       {{
                         checkResults[q.question_id].is_correct
                           ? '回答正确！已同步更新该题巩固掌握状态'
-                          : '回答有误，请参考下方标准答案或点击「AI 流式错因解析」深入梳理'
+                          : '回答有误，请参考下方标准答案或点击「AI 错因解析」深入梳理'
                       }}
                     </span>
                   </div>

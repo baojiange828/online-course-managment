@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">选课申请审批</h1>
-        <p class="page-subtitle">审核学生提交的本课程自主选课申请，并查看当前在修学生名单</p>
       </div>
       <el-button plain @click="fetchEnrollments">
         <el-icon><Refresh /></el-icon>

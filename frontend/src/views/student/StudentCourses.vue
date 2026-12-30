@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">我的课程</h1>
-        <p class="page-subtitle">点击任意已选课程卡片，左侧工作台即切换为该课程的 6 项单课学习菜单</p>
       </div>
       <div class="toolbar">
         <el-input

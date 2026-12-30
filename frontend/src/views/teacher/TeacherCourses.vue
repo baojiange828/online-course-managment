@@ -3,7 +3,6 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">我的授课课程</h1>
-        <p class="page-subtitle">点击任一课程卡片，左侧工作台将自动切换为该课程的单课教学菜单（含选课申请审批与资源管理）</p>
       </div>
       <div class="toolbar">
         <el-input

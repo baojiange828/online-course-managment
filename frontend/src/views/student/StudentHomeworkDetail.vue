@@ -63,7 +63,7 @@
       <section class="surface-card submit-card">
         <div class="section-header">
           <h2 class="section-title">
-            {{ mySub ? `我的作答（已提交 ${mySub.submit_count} 次）` : '提交作业（双模式作答）' }}
+            {{ mySub ? `我的作答（已提交 ${mySub.submit_count} 次）` : '提交作业' }}
           </h2>
           <el-tag v-if="mySub" :type="mySub.status === 'published' ? 'success' : 'primary'" effect="light">
             {{ statusLabel(mySub.status) }}
