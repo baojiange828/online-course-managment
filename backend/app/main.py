@@ -7,6 +7,7 @@ from app.core.config import settings
 from app.core.exceptions import AppException, ErrorCode
 from app.routers import (
     admin_router,
+    ai_router,
     auth_router,
     course_router,
     dict_router,
@@ -50,6 +51,18 @@ FIELD_LABELS: dict[str, str] = {
     "duration_minutes": "答题时长",
     "max_attempts": "最大作答次数",
     "content": "正文内容",
+    "topic": "课程主题",
+    "objectives": "教学目标",
+    "total_weeks": "授课周数",
+    "syllabus_md": "教学大纲内容",
+    "chapters": "章节列表",
+    "submission_ids": "待评阅提交列表",
+    "homework_id": "作业编号",
+    "question": "提问内容",
+    "content_md": "笔记内容",
+    "source_type": "笔记来源类型",
+    "question_id": "题目编号",
+    "student_answer_json": "学生作答",
 }
 
 
@@ -167,6 +180,7 @@ def create_app() -> FastAPI:
     app.include_router(homework_router.router, prefix=prefix)
     app.include_router(quiz_router.router, prefix=prefix)
     app.include_router(discussion_router.router, prefix=prefix)
+    app.include_router(ai_router.router, prefix=prefix)
 
     return app
 

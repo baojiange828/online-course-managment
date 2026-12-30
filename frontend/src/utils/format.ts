@@ -84,10 +84,10 @@ export function getVectorStatusMeta(status?: VectorStatus | string): {
   label: string
   type: 'success' | 'warning' | 'danger' | 'info'
 } {
-  if (status === 'indexed') return { label: '已向量化', type: 'success' }
+  if (status === 'indexed') return { label: '已索引', type: 'success' }
   if (status === 'pending') return { label: '待索引', type: 'warning' }
-  if (status === 'failed') return { label: '解析失败', type: 'danger' }
-  return { label: '无需索引', type: 'info' }
+  if (status === 'failed') return { label: '索引失败', type: 'danger' }
+  return { label: '不适用', type: 'info' }
 }
 
 export function getDifficultyMeta(diff?: DifficultyLevel | string): {

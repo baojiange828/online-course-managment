@@ -10,13 +10,6 @@ declare module 'vue-router' {
     roles?: UserRole[]
     inCourseContext?: boolean
     activeMenuKey?: string
-    placeholder?: {
-      increment: 'V2.0' | 'V3.0'
-      featureName: string
-      summary: string
-      capabilities: string[]
-      relatedLinks?: Array<{ label: string; suffix: string }>
-    }
   }
 }
 
@@ -125,23 +118,13 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'courses/:courseId/lesson-prep',
         name: 'TeacherLessonPrep',
-        component: () => import('@/views/common/FeaturePlaceholder.vue'),
+        component: () => import('@/views/teacher/TeacherLessonPrep.vue'),
         meta: {
           title: '智能备课工作台',
           requiresAuth: true,
           roles: ['teacher'],
           inCourseContext: true,
-          activeMenuKey: 'lesson-prep',
-          placeholder: {
-            increment: 'V3.0',
-            featureName: 'AI 智能备课工作台',
-            summary: '基于 DeepSeek 大模型流式生成课程教学大纲、周次教学进度与知识点树，支持审阅微调并一键导入落库。',
-            capabilities: [
-              '输入课程主题、教学目标、总学时与授课周数，SSE 流式生成可读 Markdown 大纲预览',
-              '结束帧自动附带严格校验的结构化章节与知识点 JSON 载荷',
-              '支持可视化审阅微调后选择“追加”或“覆盖”一键事务导入至当前课程'
-            ]
-          }
+          activeMenuKey: 'lesson-prep'
         }
       },
       {
@@ -338,45 +321,25 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'courses/:courseId/ai-tutor',
         name: 'StudentAiTutor',
-        component: () => import('@/views/common/FeaturePlaceholder.vue'),
+        component: () => import('@/views/student/StudentAiTutor.vue'),
         meta: {
           title: 'AI导学与笔记',
           requiresAuth: true,
           roles: ['student'],
           inCourseContext: true,
-          activeMenuKey: 'ai-tutor',
-          placeholder: {
-            increment: 'V3.0',
-            featureName: '课程专属 AI 导学与结构化笔记',
-            summary: '基于当前课程隔离的 ChromaDB 向量知识库与 DeepSeek 大模型，提供带资料出处的流式问答、课件重点总结与一键笔记归档。',
-            capabilities: [
-              '强制按当前 course_id 检索 Top-5 高相关切片，SSE 流式回答并附带课件页码/章节出处',
-              '一键总结指定课件或章节的核心知识框架与重难点',
-              '将问答与总结一键整理为结构化 Markdown 学习笔记，支持二次编辑、章节归档与 A4 打印导出'
-            ]
-          }
+          activeMenuKey: 'ai-tutor'
         }
       },
       {
         path: 'courses/:courseId/wrong-questions',
         name: 'StudentWrongQuestions',
-        component: () => import('@/views/common/FeaturePlaceholder.vue'),
+        component: () => import('@/views/student/StudentWrongQuestions.vue'),
         meta: {
           title: '错题靶向练习',
           requiresAuth: true,
           roles: ['student'],
           inCourseContext: true,
-          activeMenuKey: 'wrong-questions',
-          placeholder: {
-            increment: 'V3.0',
-            featureName: '错题诊断、章节补习与靶向刷题',
-            summary: '打通“作业低分 + 测验错题”双源薄弱知识点诊断，精准推荐回看章节资源、同知识点巩固练习题与 AI 流式错因解析。',
-            capabilities: [
-              '汇总本课高频薄弱知识点排行，精准定位需回看的课程章节与教学资源',
-              '基于薄弱知识点从课程题库抽取巩固题在线自测并更新掌握状态',
-              '提供 DeepSeek 流式错因剖析与举一反三解题思路引导'
-            ]
-          }
+          activeMenuKey: 'wrong-questions'
         }
       },
       {

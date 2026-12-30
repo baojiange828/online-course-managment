@@ -199,7 +199,12 @@
                 link
                 type="primary"
                 size="small"
-                @click="router.push(`/student/courses/${kp.course_id}/resources`)"
+                @click="
+                  router.push({
+                    path: `/student/courses/${kp.course_id}/wrong-questions`,
+                    query: { kpId: String(kp.knowledge_point_id) }
+                  })
+                "
               >
                 去补习
               </el-button>

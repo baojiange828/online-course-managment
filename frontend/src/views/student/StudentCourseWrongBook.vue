@@ -18,10 +18,20 @@
         <h1 class="page-title">本课错题记录与解析</h1>
         <p class="page-subtitle">独立归集本课程测验自动沉淀的错题，支持按知识点、题型与题目难度精准筛选复习</p>
       </div>
-      <el-button plain @click="loadData">
-        <el-icon><Refresh /></el-icon>
-        刷新
-      </el-button>
+      <div style="display: flex; gap: 10px">
+        <el-button
+          type="primary"
+          plain
+          @click="router.push(`/student/courses/${courseId}/wrong-questions`)"
+        >
+          <el-icon><Aim /></el-icon>
+          错题靶向练习与 AI 解析
+        </el-button>
+        <el-button plain @click="loadData">
+          <el-icon><Refresh /></el-icon>
+          刷新
+        </el-button>
+      </div>
     </div>
 
     <!-- Top Multi-dimensional Filter Bar -->
@@ -120,7 +130,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { listCourseChaptersApi } from '@/api/course'
 import { getMyCourseGradesApi } from '@/api/quiz'
 import type {
@@ -131,6 +141,7 @@ import type {
 } from '@/types'
 
 const route = useRoute()
+const router = useRouter()
 const courseId = computed(() => Number(route.params.courseId))
 
 const loading = ref(false)

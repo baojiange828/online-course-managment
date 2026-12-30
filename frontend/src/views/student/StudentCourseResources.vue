@@ -570,11 +570,37 @@ async function loadCourseTree() {
     chapters.value = tree
     allResources.value = resList
 
+    const queryResId = route.query.resourceId ? Number(route.query.resourceId) : null
+    const queryChId = route.query.chapterId ? Number(route.query.chapterId) : null
     const currentId = selectedResource.value?.id
-    const target =
-      orderedResources.value.find((r) => r.id === currentId) || orderedResources.value[0] || null
+
+    let target: CourseResource | null = null
+    if (queryResId) {
+      target = orderedResources.value.find((r) => r.id === queryResId) || null
+    }
+    if (!target && queryChId) {
+      target = orderedResources.value.find((r) => r.chapter_id === queryChId) || null
+    }
+    if (!target && currentId) {
+      target = orderedResources.value.find((r) => r.id === currentId) || null
+    }
+    if (!target) {
+      target = orderedResources.value[0] || null
+    }
+
     if (target) {
+      // Ensure target's chapter is expanded
+      if (target.chapter_id && collapsedChapterIds.value.has(target.chapter_id)) {
+        const next = new Set(collapsedChapterIds.value)
+        next.delete(target.chapter_id)
+        collapsedChapterIds.value = next
+      }
       await selectResource(target)
+      if (queryResId && target.id === queryResId) {
+        resumeHint.value = `已为您定位至推荐教学资源：${target.title}`
+      } else if (queryChId && target.chapter_id === queryChId) {
+        resumeHint.value = `已为您定位至推荐复习章节资源：${target.title}`
+      }
     } else {
       selectedResource.value = null
       mediaToken.value = null

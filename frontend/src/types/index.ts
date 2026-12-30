@@ -400,6 +400,7 @@ export interface TeacherSubmissionItem {
   submit_count: number
   submitted_at: string
   published_at?: string | null
+  ai_grading_record?: AiGradingRecordItem | null
 }
 
 export interface HomeworkSubmissionsResponse {
@@ -679,4 +680,226 @@ export interface DiscussionTopicItem {
 
 export interface DiscussionTopicDetail extends DiscussionTopicItem {
   replies: DiscussionReplyItem[]
+}
+
+// ==================== V3.0: AI Engine, Lesson Prep, Grading, Tutor, Notes, Wrong Diagnosis ====================
+export type AiReviewStatus = 'pending_review' | 'approved' | 'modified' | 'rejected'
+
+export interface AiGradingDeductionItem {
+  item: string
+  deduct: number
+  reason: string
+}
+
+export interface AiGradingRecordItem {
+  id: number
+  submission_id: number
+  model_name?: string | null
+  suggested_score: number
+  deduction_details: AiGradingDeductionItem[]
+  suggested_comment: string
+  review_status: AiReviewStatus
+  reviewed_by?: number | null
+  reviewed_score?: number | null
+  review_note?: string | null
+  is_truncated?: boolean
+  pii_masked_summary?: string | Record<string, number> | null
+  created_at?: string
+  reviewed_at?: string | null
+}
+
+export interface BatchAiGradingResultItem {
+  submission_id: number
+  status: string
+  degraded_to_manual?: boolean
+  error_message?: string | null
+  ai_grading_record?: AiGradingRecordItem | null
+}
+
+export interface BatchAiGradingResponse {
+  homework_id?: number
+  total: number
+  succeeded: number
+  failed: number
+  skipped?: number
+  results: BatchAiGradingResultItem[]
+}
+
+export interface LessonPrepKpDraft {
+  name: string
+  description: string
+  difficulty: DifficultyLevel
+}
+
+export interface LessonPrepChapterDraft {
+  title: string
+  week_no: number | null
+  summary: string
+  knowledge_points: LessonPrepKpDraft[]
+}
+
+export interface LessonPrepStructuredData {
+  syllabus_md: string
+  chapters: LessonPrepChapterDraft[]
+}
+
+export interface LessonPrepImportResponse {
+  course_id: number
+  mode: 'append' | 'replace'
+  syllabus_updated?: boolean
+  imported_chapters: number
+  imported_knowledge_points: number
+  chapter_ids?: number[]
+}
+
+export interface AiCitationItem {
+  resource_id: number
+  file_name: string
+  page_or_section?: string
+  similarity?: number
+  title?: string
+  chapter_id?: number | null
+}
+
+export interface AiChatSessionItem {
+  id: number
+  course_id: number
+  user_id?: number
+  session_type?: string
+  title: string
+  created_at?: string
+  updated_at?: string
+  message_count?: number
+}
+
+export interface AiChatMessageItem {
+  id: number
+  session_id: number
+  role: 'user' | 'assistant' | 'system'
+  content: string
+  citations?: AiCitationItem[] | null
+  citations_json?: AiCitationItem[] | null
+  token_usage?: number | null
+  created_at?: string
+}
+
+export type StudyNoteSourceType = 'manual' | 'ai_summary' | 'ai_qa'
+
+export interface StudyNoteItem {
+  id: number
+  student_id?: number
+  course_id: number
+  course_title?: string | null
+  chapter_id?: number | null
+  chapter_title?: string | null
+  knowledge_point_id?: number | null
+  knowledge_point_name?: string | null
+  source_type: StudyNoteSourceType
+  title: string
+  content_md: string
+  created_at?: string
+  updated_at?: string
+}
+
+export interface RecommendedReviewResource {
+  id: number
+  title: string
+  resource_type: ResourceType
+  file_name: string
+  chapter_id?: number | null
+  knowledge_point_id?: number | null
+}
+
+export interface WeakHomeworkRecord {
+  homework_id: number
+  submission_id?: number
+  title: string
+  knowledge_point_id: number
+  knowledge_point_name?: string | null
+  chapter_id?: number | null
+  chapter_title?: string | null
+  final_score: number
+  max_score: number
+  score_rate: number
+  teacher_comment?: string | null
+  published_at?: string | null
+}
+
+export interface WrongQuestionRecordBrief {
+  id: number
+  question_id: number
+  question_type: QuestionType
+  difficulty: DifficultyLevel
+  stem: string
+  options_json?: QuestionOptionItem[] | null
+  answer_json?: unknown
+  last_wrong_answer_json?: unknown
+  analysis?: string | null
+  source_type?: string | null
+  wrong_count: number
+  is_mastered: boolean
+  ai_diagnosis?: string | null
+  knowledge_point_id: number
+  knowledge_point_name?: string | null
+  chapter_id?: number | null
+  chapter_title?: string | null
+  last_wrong_at?: string | null
+}
+
+export interface WeakKnowledgePointDiagnosisItem {
+  knowledge_point_id: number
+  knowledge_point_name: string
+  difficulty?: DifficultyLevel
+  chapter_id?: number | null
+  chapter_title?: string | null
+  unmastered_quiz_count: number
+  weak_homework_count: number
+  total_wrong_times: number
+  sources: Array<'quiz' | 'homework' | string>
+  latest_wrong_at?: string | null
+  practice_question_count?: number
+  recommended_resources: RecommendedReviewResource[]
+}
+
+export interface WrongQuestionsDiagnosisSummary {
+  weak_kp_count: number
+  unmastered_wrong_count: number
+  weak_homework_count: number
+  total_wrong_times: number
+}
+
+export interface WrongQuestionsDiagnosisResponse {
+  course_id: number
+  course_title?: string
+  summary: WrongQuestionsDiagnosisSummary
+  weak_knowledge_points: WeakKnowledgePointDiagnosisItem[]
+  wrong_questions: WrongQuestionRecordBrief[]
+  weak_homeworks: WeakHomeworkRecord[]
+}
+
+export interface PracticeQuestionItem {
+  question_id: number
+  course_id?: number
+  chapter_id?: number | null
+  chapter_title?: string | null
+  knowledge_point_id: number
+  knowledge_point_name?: string | null
+  question_type: QuestionType
+  stem: string
+  options_json?: QuestionOptionItem[] | null
+  difficulty: DifficultyLevel
+  is_from_wrong_book?: boolean
+  wrong_question_id?: number | null
+  wrong_count?: number
+  is_mastered?: boolean
+}
+
+export interface PracticeCheckResponse {
+  question_id: number
+  is_correct: boolean
+  answer_json: unknown
+  analysis?: string | null
+  wrong_question_id?: number | null
+  is_mastered: boolean
+  wrong_count?: number
 }

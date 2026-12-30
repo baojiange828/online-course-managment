@@ -214,6 +214,10 @@ class ResourceService:
             delete_stored_file(stored.file_path)
             raise
         db.refresh(res)
+        if vector_status == "pending":
+            from app.ai_engine.ai_teaching_service import AiTeachingService
+
+            AiTeachingService.try_auto_index_resource(db, res)
         return _serialize_resource(res)
 
     @staticmethod
@@ -237,14 +241,21 @@ class ResourceService:
             if kp is None or kp.course_id != res.course_id:
                 raise AppException(ErrorCode.PARAM_INVALID, "知识点不存在或不属于当前课程")
 
+        old_chapter_id = res.chapter_id
         for k, v in data.items():
             setattr(res, k, v)
-        if "transcript_text" in data and data["transcript_text"] and data["transcript_text"].strip():
+        transcript_changed = "transcript_text" in data
+        chapter_changed = "chapter_id" in data and res.chapter_id != old_chapter_id
+        if transcript_changed and data["transcript_text"] and data["transcript_text"].strip():
             res.vector_status = "pending"
 
         db.add(res)
         db.commit()
         db.refresh(res)
+        if transcript_changed or (chapter_changed and res.vector_status in ("indexed", "pending")):
+            from app.ai_engine.ai_teaching_service import AiTeachingService
+
+            AiTeachingService.try_auto_index_resource(db, res)
         return _serialize_resource(res)
 
     @staticmethod
@@ -257,6 +268,9 @@ class ResourceService:
         db.delete(res)
         db.commit()
         delete_stored_file(file_path)
+        from app.ai_engine.vector_retriever import vector_retriever
+
+        vector_retriever.delete_resource_chunks(resource_id)
         return {"deleted_id": resource_id}
 
     @staticmethod

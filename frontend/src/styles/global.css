@@ -199,3 +199,147 @@ a {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Shared Academic Markdown Rendering (.md-body) */
+.md-body {
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.75;
+  word-break: break-word;
+}
+
+.md-body > *:first-child {
+  margin-top: 0;
+}
+
+.md-body > *:last-child {
+  margin-bottom: 0;
+}
+
+.md-body h1,
+.md-body h2,
+.md-body h3,
+.md-body h4,
+.md-body h5,
+.md-body h6 {
+  color: var(--navy-800);
+  font-weight: 700;
+  margin: 16px 0 8px;
+  line-height: 1.4;
+}
+
+.md-body h1 {
+  font-size: 19px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.md-body h2 {
+  font-size: 16.5px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.md-body h3 {
+  font-size: 15px;
+}
+
+.md-body h4 {
+  font-size: 14px;
+}
+
+.md-body p {
+  margin: 8px 0;
+}
+
+.md-body ul,
+.md-body ol {
+  margin: 8px 0;
+  padding-left: 22px;
+}
+
+.md-body li {
+  margin: 4px 0;
+}
+
+.md-body blockquote {
+  margin: 10px 0;
+  padding: 8px 14px;
+  border-left: 3px solid var(--navy-800);
+  background: var(--navy-50);
+  color: var(--text-secondary);
+  border-radius: 0 6px 6px 0;
+}
+
+.md-body .md-inline-code {
+  background: var(--navy-100);
+  color: var(--navy-900);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+}
+
+.md-body .md-code-block {
+  margin: 10px 0;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f8fafc;
+}
+
+.md-body .md-code-lang {
+  background: var(--navy-100);
+  color: var(--navy-800);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.md-body .md-code-block pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #1e293b;
+}
+
+.md-body .md-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 10px 0;
+}
+
+.md-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.md-body th,
+.md-body td {
+  border: 1px solid var(--border-color);
+  padding: 7px 11px;
+  text-align: left;
+}
+
+.md-body th {
+  background: var(--navy-50);
+  color: var(--navy-800);
+  font-weight: 600;
+}
+
+.md-body .md-hr {
+  border: none;
+  border-top: 1px solid var(--border-color);
+  margin: 14px 0;
+}
+
+.md-body a {
+  color: var(--accent-blue);
+  text-decoration: underline;
+}

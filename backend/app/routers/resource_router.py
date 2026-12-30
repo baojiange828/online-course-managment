@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, File, Form, Header, Query, UploadFile
 from sqlalchemy.orm import Session
 
+from app.ai_engine.ai_teaching_service import AiTeachingService
 from app.core.deps import get_current_user, require_roles
 from app.models.user import User
 from app.schemas.common import ok
@@ -123,6 +124,16 @@ def download_resource(
         authorization_header=authorization,
     )
     return ResourceService.build_media_response(res, range_header=None, as_attachment=True)
+
+
+@router.post("/resources/{resource_id}/index")
+def index_course_resource(
+    resource_id: int,
+    current_user: User = Depends(require_roles("teacher", "admin")),
+    db: Session = Depends(get_db),
+):
+    res = AiTeachingService.index_resource(db, current_user, resource_id)
+    return ok(res.model_dump(), message=res.message)
 
 
 @router.put("/resources/{resource_id}/progress")

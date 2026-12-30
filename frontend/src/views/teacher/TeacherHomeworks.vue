@@ -150,7 +150,7 @@
           />
         </el-form-item>
 
-        <el-form-item label="参考答案（仅教师可见，同时供 V3.0 智能评阅参考）">
+        <el-form-item label="参考答案（仅教师可见，同时供 AI 智能评阅参考）">
           <el-input
             v-model="form.reference_answer"
             type="textarea"

@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "在线课程管理系统"
-    APP_VERSION: str = "1.0.0"
+    APP_VERSION: str = "3.0.0"
     API_V1_PREFIX: str = "/api/v1"
 
     # Optional full override (used in tests or custom deployments)
@@ -33,15 +33,25 @@ class Settings(BaseSettings):
     MEDIA_TOKEN_EXPIRE_SECONDS: int = 300
 
     UPLOAD_DIR: str = "./uploads"
+    CHROMA_PERSIST_DIR: str = "./chroma_data"
 
-    # AI configs (reserved for V3.0)
+    # AI configs (V3.0)
     LLM_BASE_URL: str = "https://api.deepseek.com"
     LLM_MODEL: str = "deepseek-chat"
     LLM_API_KEY: str = ""
+    LLM_TIMEOUT_SECONDS: float = 60.0
+    LLM_MAX_RETRIES: int = 2
+
     EMBEDDING_PROVIDER: str = "local_onnx"
     EMBEDDING_BASE_URL: str = ""
     EMBEDDING_MODEL: str = ""
     EMBEDDING_API_KEY: str = ""
+
+    RAG_CHUNK_SIZE: int = 500
+    RAG_CHUNK_OVERLAP: int = 80
+    RAG_TOP_K: int = 5
+    RAG_SIMILARITY_THRESHOLD: float = 0.35
+    GRADING_MAX_CHARS: int = 8000
 
     CORS_ORIGINS: list[str] = [
         "http://localhost:5173",
@@ -62,6 +72,13 @@ class Settings(BaseSettings):
     @property
     def upload_root_path(self) -> Path:
         raw = Path(self.UPLOAD_DIR)
+        if raw.is_absolute():
+            return raw.resolve()
+        return (BACKEND_ROOT / raw).resolve()
+
+    @property
+    def chroma_persist_path(self) -> Path:
+        raw = Path(self.CHROMA_PERSIST_DIR)
         if raw.is_absolute():
             return raw.resolve()
         return (BACKEND_ROOT / raw).resolve()

@@ -7,6 +7,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.ai_engine.vector_retriever import vector_retriever
 from app.core.config import settings
 from app.core.security import hash_password
 from app.core.session_manager import session_manager
@@ -207,7 +208,12 @@ def client(
 ) -> Generator[TestClient, None, None]:
     upload_dir = tmp_path / "uploads"
     upload_dir.mkdir(parents=True, exist_ok=True)
+    chroma_dir = tmp_path / "chroma_data"
+    chroma_dir.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(settings, "UPLOAD_DIR", str(upload_dir))
+    monkeypatch.setattr(settings, "CHROMA_PERSIST_DIR", str(chroma_dir))
+    monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", "local_onnx")
+    vector_retriever.reset_client(chroma_dir)
 
     def _override_get_db() -> Generator[Session, None, None]:
         yield db_session
@@ -218,6 +224,7 @@ def client(
         yield test_client
     app.dependency_overrides.clear()
     session_manager.clear_all()
+    vector_retriever.reset_client(None)
 
 
 def auth_headers(client: TestClient, user_code: str, password: str) -> dict[str, str]:

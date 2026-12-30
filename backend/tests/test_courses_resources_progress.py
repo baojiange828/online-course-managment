@@ -123,7 +123,8 @@ def test_course_boundary_chapters_kps_resources_range_and_progress(
     )
     assert res_pdf.status_code == 200
     pdf_id = res_pdf.json()["data"]["id"]
-    assert res_pdf.json()["data"]["vector_status"] == "pending"
+    # Dummy bytes PDF fails text extraction without blocking upload (V3 auto-index)
+    assert res_pdf.json()["data"]["vector_status"] in ("pending", "failed")
 
     # Upload MP4 video with transcript_text
     video_bytes = b"0123456789abcdefghij0123456789ABCDEFGHIJ"  # 40 bytes
@@ -140,7 +141,7 @@ def test_course_boundary_chapters_kps_resources_range_and_progress(
     )
     assert res_vid.status_code == 200
     vid_id = res_vid.json()["data"]["id"]
-    assert res_vid.json()["data"]["vector_status"] == "pending"
+    assert res_vid.json()["data"]["vector_status"] in ("pending", "indexed")
 
     # Unenrolled student3 cannot issue media token -> 40301
     assert (

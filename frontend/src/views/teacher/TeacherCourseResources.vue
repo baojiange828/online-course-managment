@@ -148,8 +148,18 @@
           </div>
         </div>
 
-        <el-table :data="displayedResources" stripe border style="width: 100%">
-          <el-table-column label="资源标题与文件" min-width="220">
+        <el-alert
+          v-if="hasFailedVectorResource"
+          type="warning"
+          show-icon
+          :closable="false"
+          class="vector-alert-banner"
+          title="存在向量索引失败的教学资源"
+          description="扫描版纯图片 PDF 因无法提取文本会导致向量索引失败。建议改传可选中文本版 PDF，或点击对应资源的「编辑」补充讲稿文本后点击「重建索引」。"
+        />
+
+        <el-table :data="displayedResources" stripe border style="width: 100%" class="res-table">
+          <el-table-column label="资源标题与文件" min-width="180">
             <template #default="{ row }">
               <div class="res-title-cell">{{ row.title }}</div>
               <div class="res-file-sub">
@@ -163,38 +173,58 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="类型" width="95">
+          <el-table-column label="类型" width="86">
             <template #default="{ row }">
               <el-tag size="small" effect="plain">{{ getResourceTypeLabel(row.resource_type) }}</el-tag>
             </template>
           </el-table-column>
 
-          <el-table-column label="所属章节" min-width="130" show-overflow-tooltip>
+          <el-table-column label="所属章节" min-width="110" show-overflow-tooltip>
             <template #default="{ row }">{{ getChapterName(row.chapter_id) }}</template>
           </el-table-column>
 
-          <el-table-column label="向量状态" width="95">
+          <el-table-column label="向量状态" width="96">
             <template #default="{ row }">
-              <el-tag :type="getVectorStatusMeta(row.vector_status).type" size="small">
-                {{ getVectorStatusMeta(row.vector_status).label }}
-              </el-tag>
+              <div class="vector-status-cell">
+                <el-tag :type="getVectorStatusMeta(row.vector_status).type" size="small">
+                  {{ getVectorStatusMeta(row.vector_status).label }}
+                </el-tag>
+                <el-tooltip
+                  v-if="row.vector_status === 'failed'"
+                  content="提取文本为空或解析失败（常见于扫描版纯图片 PDF），建议改传可选中文本版 PDF，或在「编辑」中补充讲稿文本后点击「重建索引」"
+                  placement="top"
+                >
+                  <el-icon class="vector-fail-icon"><WarningFilled /></el-icon>
+                </el-tooltip>
+              </div>
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="195" fixed="right">
+          <el-table-column label="操作" width="218">
             <template #default="{ row }">
-              <el-button link type="primary" size="small" @click="handlePreviewResource(row)">
-                预览
-              </el-button>
-              <el-button link type="primary" size="small" @click="handleDownloadResource(row)">
-                下载
-              </el-button>
-              <el-button link type="primary" size="small" @click="openEditResource(row)">
-                编辑
-              </el-button>
-              <el-button link type="danger" size="small" @click="handleDeleteResource(row)">
-                删除
-              </el-button>
+              <div class="res-ops-row">
+                <el-button link type="primary" size="small" @click="handlePreviewResource(row)">
+                  预览
+                </el-button>
+                <el-button link type="primary" size="small" @click="handleDownloadResource(row)">
+                  下载
+                </el-button>
+                <el-button
+                  link
+                  type="warning"
+                  size="small"
+                  :loading="reindexingIds.has(row.id)"
+                  @click="handleReindexResource(row)"
+                >
+                  重建索引
+                </el-button>
+                <el-button link type="primary" size="small" @click="openEditResource(row)">
+                  编辑
+                </el-button>
+                <el-button link type="danger" size="small" @click="handleDeleteResource(row)">
+                  删除
+                </el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -340,7 +370,7 @@
             v-model="uploadForm.transcript_text"
             type="textarea"
             :rows="4"
-            placeholder="上传教学录音或录像时，可附带讲稿或字幕文本，便于学生对照学习与 V3.0 向量化检索"
+            placeholder="上传教学录音或录像时，可附带讲稿或字幕文本，便于学生对照学习与 AI 知识库向量化检索"
           />
         </el-form-item>
       </el-form>
@@ -467,6 +497,7 @@ import {
   deleteCourseResourceApi,
   getResourceMediaTokenApi,
   listCourseResourcesApi,
+  reindexResourceApi,
   updateCourseResourceApi,
   uploadCourseResourceApi
 } from '@/api/resource'
@@ -581,6 +612,46 @@ const displayedResources = computed(() => {
     return true
   })
 })
+
+const hasFailedVectorResource = computed(() =>
+  displayedResources.value.some((r) => r.vector_status === 'failed')
+)
+
+const reindexingIds = ref<Set<number>>(new Set())
+
+async function handleReindexResource(row: CourseResource) {
+  const next = new Set(reindexingIds.value)
+  next.add(row.id)
+  reindexingIds.value = next
+  try {
+    const res = await reindexResourceApi(row.id)
+    if (res.vector_status === 'indexed') {
+      ElMessage.success(
+        res.message ||
+          `「${row.title}」向量索引重建成功${res.chunk_count ? `（共 ${res.chunk_count} 个文本切片）` : ''}`
+      )
+    } else if (res.vector_status === 'failed') {
+      ElMessage.warning(
+        res.message ||
+          (res.is_scanned_pdf
+            ? `「${row.title}」疑似扫描版纯图片 PDF（提取文本为空），请改传可选中文本版 PDF 或在「编辑」中补充讲稿文本`
+            : `「${row.title}」向量索引失败：请改传可选中文本版 PDF 或在「编辑」中补充讲稿文本`)
+      )
+    } else if (res.vector_status === 'not_applicable') {
+      ElMessage.info(res.message || `「${row.title}」当前无需向量索引（音视频资源可补充讲稿后再索引）`)
+    } else {
+      ElMessage.success(res.message || '已触发重建索引')
+    }
+    await loadAll()
+  } catch {
+    // Error toast handled by interceptor
+    await loadAll()
+  } finally {
+    const done = new Set(reindexingIds.value)
+    done.delete(row.id)
+    reindexingIds.value = done
+  }
+}
 
 function getChapterName(cid?: number | null) {
   if (!cid) return '未归类'
@@ -961,14 +1032,15 @@ function openUrl(url: string) {
 
 .resource-workbench {
   display: grid;
-  grid-template-columns: 38% minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 16px;
   align-items: start;
 }
 
 .chapter-pane,
 .resource-pane {
   min-height: 560px;
+  min-width: 0;
 }
 
 .chapter-tree-list {
@@ -1112,6 +1184,37 @@ function openUrl(url: string) {
   gap: 4px;
   font-size: 11.5px;
   color: var(--accent-teal);
+}
+
+.vector-alert-banner {
+  margin-bottom: 14px;
+}
+
+.vector-status-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.vector-fail-icon {
+  color: #dc2626;
+  font-size: 15px;
+  cursor: help;
+}
+
+.res-ops-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 7px;
+}
+
+.res-ops-row :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
+.res-ops-row :deep(.el-button) {
+  padding: 2px 1px;
 }
 
 .dialog-grid-2 {

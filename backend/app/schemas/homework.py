@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.ai import AiGradingRecordBrief
+
 
 class HomeworkCreate(BaseModel):
     chapter_id: int | None = None
@@ -111,6 +113,7 @@ class TeacherSubmissionItem(BaseModel):
     submit_count: int
     submitted_at: datetime
     published_at: datetime | None = None
+    ai_grading_record: AiGradingRecordBrief | None = None
 
 
 class HomeworkGradeRequest(BaseModel):

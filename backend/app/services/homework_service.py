@@ -9,11 +9,12 @@ from fastapi import UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.ai_engine.ai_teaching_service import build_grading_record_brief
 from app.core.deps import verify_course_access
 from app.core.exceptions import AppException, ErrorCode
 from app.models.course import Chapter, KnowledgePoint
-from app.models.homework import Homework, HomeworkSubmission
-from app.models.user import Classroom, Course, CourseEnrollment, Major, Student, User
+from app.models.homework import AiGradingRecord, Homework, HomeworkSubmission
+from app.models.user import Classroom, Course, CourseEnrollment, Major, Student, Teacher, User
 from app.schemas.homework import (
     HomeworkCreate,
     HomeworkGradeRequest,
@@ -544,11 +545,25 @@ class HomeworkService:
             stmt = stmt.where((User.real_name.ilike(kw)) | (Student.student_no.ilike(kw)))
 
         rows = db.execute(stmt).all()
+        sub_ids = [sub.id for sub, _, _, _, _ in rows]
+        latest_ai_map: dict[int, AiGradingRecord] = {}
+        if sub_ids:
+            all_ai_recs = db.scalars(
+                select(AiGradingRecord)
+                .where(AiGradingRecord.submission_id.in_(sub_ids))
+                .order_by(AiGradingRecord.id.desc())
+            ).all()
+            for rec in all_ai_recs:
+                if rec.submission_id not in latest_ai_map:
+                    latest_ai_map[rec.submission_id] = rec
+
         items: list[TeacherSubmissionItem] = []
         for sub, stu, usr, cls, maj in rows:
             preview = None
             if sub.extracted_text:
                 preview = sub.extracted_text[:600]
+            ai_rec = latest_ai_map.get(sub.id)
+            ai_brief = build_grading_record_brief(ai_rec, sub, usr) if ai_rec is not None else None
             items.append(
                 TeacherSubmissionItem(
                     id=sub.id,
@@ -571,6 +586,7 @@ class HomeworkService:
                     submit_count=sub.submit_count,
                     submitted_at=sub.submitted_at,
                     published_at=sub.published_at,
+                    ai_grading_record=ai_brief,
                 )
             )
 
@@ -596,6 +612,12 @@ class HomeworkService:
             raise AppException(ErrorCode.NOT_FOUND, "所属作业不存在")
         verify_course_access(db, teacher, hw.course_id, require_manage=True)
 
+        if sub.status == "ai_grading":
+            raise AppException(
+                ErrorCode.SUBMISSION_STATE_INVALID,
+                "该提交正在 AI 智能预评中，请稍候完成后再复核发布",
+            )
+
         if payload.final_score > float(hw.max_score):
             raise AppException(
                 ErrorCode.PARAM_INVALID,
@@ -603,16 +625,67 @@ class HomeworkService:
             )
 
         now = datetime.now()
-        sub.final_score = Decimal(f"{payload.final_score:.2f}")
-        sub.teacher_comment = (payload.teacher_comment or "").strip() or None
-        sub.graded_by = teacher.id
-        sub.updated_at = now
+        score_dec = Decimal(f"{payload.final_score:.2f}")
+        clean_comment = (payload.teacher_comment or "").strip() or None
+        grader_teacher_id = teacher.id if db.get(Teacher, teacher.id) is not None else None
+        is_mysql = db.bind is not None and db.bind.dialect.name == "mysql"
+
+        pending_rec = db.scalar(
+            select(AiGradingRecord)
+            .where(
+                AiGradingRecord.submission_id == sub.id,
+                AiGradingRecord.review_status == "pending_review",
+            )
+            .order_by(AiGradingRecord.id.desc())
+            .limit(1)
+        )
+
         if payload.action == "publish":
-            sub.status = "published"
-            sub.published_at = now
+            if pending_rec is not None:
+                score_same = abs(float(pending_rec.suggested_score) - float(score_dec)) < 1e-6
+                comment_same = (clean_comment is None) or (
+                    clean_comment == (pending_rec.suggested_comment or "").strip()
+                )
+                pending_rec.review_status = "approved" if (score_same and comment_same) else "modified"
+                pending_rec.reviewed_by = grader_teacher_id
+                pending_rec.reviewed_score = score_dec
+                pending_rec.review_note = clean_comment
+                pending_rec.reviewed_at = now
+                db.add(pending_rec)
+                db.flush()
+
+                if is_mysql:
+                    # trg_ai_grading_after_update has already updated homework_submissions
+                    db.refresh(sub)
+                else:
+                    # SQLite mirror of trg_ai_grading_after_update
+                    sub.final_score = score_dec
+                    sub.teacher_comment = clean_comment if clean_comment else pending_rec.suggested_comment
+                    sub.graded_by = grader_teacher_id
+                    sub.status = "published"
+                    sub.published_at = now
+                    sub.updated_at = now
+                    db.add(sub)
+            else:
+                sub.final_score = score_dec
+                sub.teacher_comment = clean_comment
+                sub.graded_by = grader_teacher_id
+                sub.status = "published"
+                sub.published_at = now
+                sub.updated_at = now
+                db.add(sub)
         else:
+            sub.final_score = score_dec
+            sub.teacher_comment = clean_comment
+            sub.graded_by = grader_teacher_id
+            sub.updated_at = now
             if sub.status != "published":
                 sub.status = "ai_draft"
+            db.add(sub)
+            if pending_rec is not None:
+                pending_rec.reviewed_score = score_dec
+                pending_rec.review_note = clean_comment
+                db.add(pending_rec)
 
         db.flush()
         if payload.action == "publish":
@@ -628,6 +701,12 @@ class HomeworkService:
             .where(HomeworkSubmission.id == sub.id)
         ).one()
         sub_o, stu, usr, cls, maj = row
+        latest_ai = db.scalar(
+            select(AiGradingRecord)
+            .where(AiGradingRecord.submission_id == sub_o.id)
+            .order_by(AiGradingRecord.id.desc())
+            .limit(1)
+        )
         return TeacherSubmissionItem(
             id=sub_o.id,
             homework_id=sub_o.homework_id,
@@ -649,6 +728,7 @@ class HomeworkService:
             submit_count=sub_o.submit_count,
             submitted_at=sub_o.submitted_at,
             published_at=sub_o.published_at,
+            ai_grading_record=build_grading_record_brief(latest_ai, sub_o, usr) if latest_ai else None,
         )
 
     @staticmethod

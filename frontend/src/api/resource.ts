@@ -73,3 +73,20 @@ export function updateResourceProgressApi(
     data: payload
   })
 }
+
+export interface ResourceIndexResponse {
+  resource_id: number
+  course_id?: number
+  vector_status: 'pending' | 'indexed' | 'failed' | 'not_applicable'
+  chunk_count?: number
+  is_scanned_pdf?: boolean
+  message?: string
+}
+
+export function reindexResourceApi(resourceId: number) {
+  return request<ResourceIndexResponse>({
+    url: `/resources/${resourceId}/index`,
+    method: 'POST',
+    timeout: 120000
+  })
+}

@@ -301,6 +301,9 @@ class CourseService:
         db.commit()
         for fp in file_paths:
             delete_stored_file(fp)
+        from app.ai_engine.vector_retriever import vector_retriever
+
+        vector_retriever.delete_course_chunks(course_id)
         return {"deleted_id": course_id}
 
     @staticmethod

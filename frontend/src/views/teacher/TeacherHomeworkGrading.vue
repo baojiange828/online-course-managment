@@ -6,7 +6,7 @@
           <el-icon><ArrowLeft /></el-icon>
           <span>返回作业列表</span>
         </div>
-        <h1 class="page-title">{{ homework?.title || '作业批改工作台' }}</h1>
+        <h1 class="page-title">{{ homework?.title || '作业批改与 AI 智能预评工作台' }}</h1>
         <p class="page-subtitle" v-if="homework">
           满分 {{ homework.max_score }} 分 · 截止时间 {{ formatDateTime(homework.deadline_at) }}
           <template v-if="homework.knowledge_point_name">
@@ -18,6 +18,15 @@
         <el-button plain @click="loadSubmissions">
           <el-icon><Refresh /></el-icon>
           刷新
+        </el-button>
+        <el-button
+          type="warning"
+          :loading="batchAiGrading"
+          :disabled="selectedSubIds.length === 0"
+          @click="handleBatchAiGrading"
+        >
+          <el-icon><MagicStick /></el-icon>
+          批量 AI 智能预评{{ selectedSubIds.length ? `（已选 ${selectedSubIds.length} 份）` : '' }}
         </el-button>
         <el-button type="primary" plain :loading="exportingZip" @click="handleExportZip">
           <el-icon><Download /></el-icon>
@@ -43,11 +52,12 @@
           v-model="filterStatus"
           placeholder="批改状态"
           clearable
-          style="width: 160px"
+          style="width: 165px"
           @change="loadSubmissions"
         >
           <el-option label="已提交待批" value="submitted" />
-          <el-option label="评阅草稿" value="ai_draft" />
+          <el-option label="AI 预评中" value="ai_grading" />
+          <el-option label="AI 预评草稿" value="ai_draft" />
           <el-option label="已发布成绩" value="published" />
         </el-select>
 
@@ -55,7 +65,7 @@
           v-model="filterKeyword"
           placeholder="搜索学号或姓名"
           clearable
-          style="width: 220px"
+          style="width: 210px"
           @keyup.enter="loadSubmissions"
           @clear="loadSubmissions"
         />
@@ -73,10 +83,24 @@
 
     <!-- Left 36% / Right 64% Grading Split -->
     <div class="grading-split">
-      <!-- Left: Submission List -->
+      <!-- Left: Submission List with Multi-Select for Batch AI Pre-Grading -->
       <section class="surface-card list-pane">
         <div class="section-header">
           <h2 class="section-title">学生提交名单</h2>
+          <div v-if="submissions.length" class="select-ops">
+            <el-button link type="primary" size="small" @click="selectAllPending">
+              全选待发布
+            </el-button>
+            <el-button
+              v-if="selectedSubIds.length"
+              link
+              type="info"
+              size="small"
+              @click="selectedSubIds = []"
+            >
+              清空({{ selectedSubIds.length }})
+            </el-button>
+          </div>
         </div>
 
         <div v-if="submissions.length" class="sub-list">
@@ -92,6 +116,12 @@
           >
             <div class="sub-item-top">
               <div class="sub-student">
+                <el-checkbox
+                  :model-value="selectedSubIds.includes(sub.id)"
+                  :disabled="sub.status === 'published' || sub.status === 'ai_grading'"
+                  @click.stop
+                  @change="(val: unknown) => toggleSelectSub(sub.id, Boolean(val))"
+                />
                 <span class="stu-name">{{ sub.student_name }}</span>
                 <span class="stu-no">{{ sub.student_no }}</span>
               </div>
@@ -102,6 +132,12 @@
             <div class="sub-item-meta">
               <span>{{ sub.class_name || '未分班' }}</span>
               <span>提交 {{ sub.submit_count }} 次</span>
+              <span
+                v-if="sub.ai_grading_record && sub.status === 'ai_draft'"
+                class="ai-score-pill"
+              >
+                AI 建议 {{ sub.ai_grading_record.suggested_score }} 分
+              </span>
               <span v-if="sub.final_score !== null && sub.final_score !== undefined" class="score-pill">
                 {{ sub.final_score }} 分
               </span>
@@ -111,7 +147,7 @@
         <el-empty v-else description="暂无符合条件的学生提交记录" :image-size="76" />
       </section>
 
-      <!-- Right: Answer Viewer + Grading Form -->
+      <!-- Right: Answer Viewer + AI Pre-Grading Card + Teacher Review Form -->
       <section class="surface-card detail-pane">
         <template v-if="selectedSub">
           <div class="detail-head">
@@ -124,9 +160,114 @@
                 最后提交：{{ formatDateTime(selectedSub.submitted_at) }}（第 {{ selectedSub.submit_count }} 次）
               </div>
             </div>
-            <el-tag :type="statusTagType(selectedSub.status)" effect="dark">
-              {{ statusLabel(selectedSub.status) }}
-            </el-tag>
+            <div class="detail-head-right">
+              <el-button
+                v-if="selectedSub.status !== 'published'"
+                size="small"
+                type="warning"
+                plain
+                :loading="singleAiGrading"
+                :disabled="selectedSub.status === 'ai_grading'"
+                @click="handleSingleAiGrading(selectedSub)"
+              >
+                <el-icon><MagicStick /></el-icon>
+                {{ selectedSub.ai_grading_record ? '重新 AI 预评' : 'AI 智能预评' }}
+              </el-button>
+              <el-tag :type="statusTagType(selectedSub.status)" effect="dark">
+                {{ statusLabel(selectedSub.status) }}
+              </el-tag>
+            </div>
+          </div>
+
+          <!-- AI Pre-Grading In-Progress Notice -->
+          <el-alert
+            v-if="selectedSub.status === 'ai_grading'"
+            type="info"
+            show-icon
+            :closable="false"
+            style="margin-bottom: 16px"
+            title="AI 智能预评进行中"
+            description="系统正在执行 PII 脱敏并调用 DeepSeek 大模型生成建议得分与分项扣分明细，请稍候片刻后点击刷新查看结果。"
+          />
+
+          <!-- AI Pre-Grading Review Card -->
+          <div v-if="selectedSub.ai_grading_record" class="ai-draft-card">
+            <div class="ai-draft-head">
+              <div class="ai-draft-title-group">
+                <el-icon color="#1b365d"><MagicStick /></el-icon>
+                <span class="ai-draft-title">AI 智能预评建议</span>
+                <el-tag size="small" type="primary" effect="plain">
+                  {{ selectedSub.ai_grading_record.model_name || 'deepseek-chat' }}
+                </el-tag>
+                <el-tag size="small" :type="reviewStatusTagType(selectedSub.ai_grading_record.review_status)">
+                  {{ reviewStatusLabel(selectedSub.ai_grading_record.review_status) }}
+                </el-tag>
+              </div>
+              <el-button
+                type="primary"
+                size="small"
+                @click="adoptAiSuggestion(selectedSub.ai_grading_record)"
+              >
+                <el-icon><Check /></el-icon>
+                采纳 AI 建议填入评分
+              </el-button>
+            </div>
+
+            <!-- Over-8000-Chars Truncation Alert -->
+            <el-alert
+              v-if="isSubmissionTruncated(selectedSub)"
+              type="warning"
+              show-icon
+              :closable="false"
+              class="ai-sub-alert"
+              title="超长文本截断警示（超过 8000 字符）"
+              description="该份作业提取文本超过 8000 字符，送入大模型前已执行「头尾保留截断」处理，中段内容未参与 AI 评阅，请教师务必人工核查原文与附件中段后再确认最终成绩。"
+            />
+
+            <!-- PII Masking Notice -->
+            <div class="pii-notice-bar">
+              <el-icon color="#0d9488"><Lock /></el-icon>
+              <span>
+                <strong>隐私脱敏保护：</strong>{{ formatPiiSummary(selectedSub.ai_grading_record.pii_masked_summary) }}
+              </span>
+            </div>
+
+            <!-- Suggested Score + Comment -->
+            <div class="ai-score-summary">
+              <div class="ai-score-box">
+                <div class="ai-score-label">AI 建议得分</div>
+                <div class="ai-score-val">
+                  {{ selectedSub.ai_grading_record.suggested_score }}
+                  <span class="ai-score-max">/ {{ homework?.max_score ?? 100 }}</span>
+                </div>
+              </div>
+              <div class="ai-comment-box">
+                <div class="ai-comment-label">AI 建议评语</div>
+                <div class="ai-comment-text">
+                  {{ selectedSub.ai_grading_record.suggested_comment || '（无建议评语）' }}
+                </div>
+              </div>
+            </div>
+
+            <!-- Deduction Details Table -->
+            <div v-if="selectedSub.ai_grading_record.deduction_details?.length" class="ai-deduction-wrap">
+              <div class="ai-deduction-title">分项扣分明细</div>
+              <el-table
+                :data="selectedSub.ai_grading_record.deduction_details"
+                size="small"
+                border
+                stripe
+                style="width: 100%"
+              >
+                <el-table-column prop="item" label="评分项" min-width="140" />
+                <el-table-column label="扣分" width="90" align="center">
+                  <template #default="{ row }">
+                    <span class="deduct-num">-{{ row.deduct }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="reason" label="扣分依据与说明" min-width="220" />
+              </el-table>
+            </div>
           </div>
 
           <!-- Reference Answer Collapsible -->
@@ -166,9 +307,14 @@
             <div v-else class="muted-hint">未上传附件</div>
           </div>
 
-          <!-- Grading Form -->
+          <!-- Mandatory Teacher Review & Publish Form -->
           <div class="grade-form-box">
-            <div class="block-title">教师评分与评语</div>
+            <div class="block-title-row">
+              <span class="block-title">教师复核评分与发布</span>
+              <span class="teacher-confirm-note">
+                AI 预评仅作辅助草稿，须经教师复核微调并点击「确认并发布成绩」方可生效
+              </span>
+            </div>
             <el-form label-position="top">
               <div class="grade-row">
                 <el-form-item :label="`最终得分（满分 ${homework?.max_score ?? 100} 分）`">
@@ -187,7 +333,7 @@
                   v-model="gradeForm.teacher_comment"
                   type="textarea"
                   :rows="4"
-                  placeholder="输入针对本次作业的扣分说明、优点肯定或改进建议..."
+                  placeholder="输入针对本次作业的扣分说明、优点肯定或改进建议（可点击上方「采纳 AI 建议填入评分」后微调）..."
                 />
               </el-form-item>
             </el-form>
@@ -213,6 +359,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { batchAiGradingApi } from '@/api/ai'
 import {
   downloadSubmissionAttachmentApi,
   exportHomeworkSubmissionsZipApi,
@@ -220,7 +367,7 @@ import {
   gradeSubmissionApi
 } from '@/api/homework'
 import { useCourseContextStore } from '@/stores/courseContext'
-import type { HomeworkItem, TeacherSubmissionItem } from '@/types'
+import type { AiGradingRecordItem, HomeworkItem, TeacherSubmissionItem } from '@/types'
 import { formatDateTime } from '@/utils/format'
 
 const route = useRoute()
@@ -232,11 +379,14 @@ const homeworkId = computed(() => Number(route.params.homeworkId))
 const loading = ref(false)
 const exportingZip = ref(false)
 const savingGrade = ref(false)
+const batchAiGrading = ref(false)
+const singleAiGrading = ref(false)
 
 const homework = ref<HomeworkItem | null>(null)
 const classes = ref<Array<{ id: number; name: string }>>([])
 const submissions = ref<TeacherSubmissionItem[]>([])
 const selectedSub = ref<TeacherSubmissionItem | null>(null)
+const selectedSubIds = ref<number[]>([])
 
 const filterClassId = ref<number | undefined>(undefined)
 const filterStatus = ref<string>('')
@@ -251,7 +401,7 @@ function statusLabel(s: string) {
   const map: Record<string, string> = {
     submitted: '待批改',
     ai_grading: 'AI 预评中',
-    ai_draft: '草稿待发布',
+    ai_draft: 'AI 草稿待审',
     published: '已发布'
   }
   return map[s] || s
@@ -264,10 +414,85 @@ function statusTagType(s: string): 'info' | 'warning' | 'success' | 'primary' {
   return 'info'
 }
 
+function reviewStatusLabel(s?: string) {
+  const map: Record<string, string> = {
+    pending_review: '待教师复核',
+    approved: '教师已采纳发布',
+    modified: '教师微调后发布',
+    rejected: '已驳回'
+  }
+  return map[s || ''] || '待复核'
+}
+
+function reviewStatusTagType(s?: string): 'warning' | 'success' | 'info' | 'danger' {
+  if (s === 'approved' || s === 'modified') return 'success'
+  if (s === 'rejected') return 'danger'
+  return 'warning'
+}
+
+function isSubmissionTruncated(sub: TeacherSubmissionItem): boolean {
+  if (sub.ai_grading_record?.is_truncated) return true
+  const preview = sub.extracted_text_preview || ''
+  if (preview.includes('截断') || preview.includes('已省略')) return true
+  return false
+}
+
+function formatPiiSummary(summary?: string | Record<string, number> | null): string {
+  if (!summary) {
+    return '外发 DeepSeek API 前已由后端 PII 脱敏引擎自动隐藏学生姓名、学号、手机号与邮箱。'
+  }
+  if (typeof summary === 'string') return summary
+  const entries = Object.entries(summary).filter(([, v]) => Number(v) > 0)
+  if (!entries.length) {
+    return '外发前已执行 PII 脱敏校验，未检测到额外敏感个人信息。'
+  }
+  const labelMap: Record<string, string> = {
+    name: '姓名',
+    student_no: '学号',
+    user_code: '学工号',
+    phone: '手机号',
+    email: '邮箱',
+    username: '用户名',
+    total: '合计'
+  }
+  const parts = entries.map(([k, v]) => `${labelMap[k] || k} ${v} 处`)
+  return `外发前已完成 PII 隐私脱敏（${parts.join('、')}）。`
+}
+
+function toggleSelectSub(id: number, checked: boolean) {
+  if (checked) {
+    if (!selectedSubIds.value.includes(id)) {
+      selectedSubIds.value = [...selectedSubIds.value, id]
+    }
+  } else {
+    selectedSubIds.value = selectedSubIds.value.filter((x) => x !== id)
+  }
+}
+
+function selectAllPending() {
+  selectedSubIds.value = submissions.value
+    .filter((s) => s.status !== 'published' && s.status !== 'ai_grading')
+    .map((s) => s.id)
+  if (!selectedSubIds.value.length) {
+    ElMessage.info('当前列表中暂无待批改的学生提交')
+  }
+}
+
 function selectSubmission(sub: TeacherSubmissionItem) {
   selectedSub.value = sub
-  gradeForm.final_score = sub.final_score ?? (homework.value?.max_score ? Math.round(homework.value.max_score * 0.85) : 85)
+  const fallbackScore =
+    sub.final_score ??
+    (homework.value?.max_score ? Math.round(homework.value.max_score * 0.85) : 85)
+  gradeForm.final_score = fallbackScore
   gradeForm.teacher_comment = sub.teacher_comment || ''
+}
+
+function adoptAiSuggestion(record: AiGradingRecordItem) {
+  const maxScore = homework.value?.max_score ?? 100
+  const clamped = Math.max(0, Math.min(maxScore, Number(record.suggested_score) || 0))
+  gradeForm.final_score = clamped
+  gradeForm.teacher_comment = record.suggested_comment || ''
+  ElMessage.success('已将 AI 建议得分与评语填入下方表单，请复核微调后点击「确认并发布成绩」')
 }
 
 async function loadSubmissions() {
@@ -282,6 +507,12 @@ async function loadSubmissions() {
     homework.value = res.homework
     classes.value = res.classes || []
     submissions.value = res.items || []
+    // Clean stale selected IDs
+    const validSet = new Set(
+      submissions.value.filter((s) => s.status !== 'published').map((s) => s.id)
+    )
+    selectedSubIds.value = selectedSubIds.value.filter((id) => validSet.has(id))
+
     if (selectedSub.value) {
       const updated = submissions.value.find((s) => s.id === selectedSub.value?.id)
       if (updated) {
@@ -301,6 +532,52 @@ async function loadSubmissions() {
   }
 }
 
+async function handleBatchAiGrading() {
+  if (!selectedSubIds.value.length) {
+    ElMessage.warning('请先在左侧勾选需要 AI 预评的学生提交')
+    return
+  }
+  batchAiGrading.value = true
+  try {
+    const res = await batchAiGradingApi(homeworkId.value, selectedSubIds.value)
+    if (res.failed > 0 && res.succeeded > 0) {
+      ElMessage.warning(
+        `批量 AI 预评完成：成功 ${res.succeeded} 份，失败 ${res.failed} 份（失败项已自动回退待批改状态）`
+      )
+    } else if (res.failed > 0 && res.succeeded === 0) {
+      ElMessage.error(`AI 预评失败（${res.failed} 份），已自动回退待批改状态供人工批改`)
+    } else {
+      ElMessage.success(
+        `批量 AI 预评完成（共 ${res.succeeded} 份），请在右侧逐一复核微调后发布成绩`
+      )
+    }
+    selectedSubIds.value = []
+    await loadSubmissions()
+  } catch {
+    await loadSubmissions()
+  } finally {
+    batchAiGrading.value = false
+  }
+}
+
+async function handleSingleAiGrading(sub: TeacherSubmissionItem) {
+  singleAiGrading.value = true
+  try {
+    const res = await batchAiGradingApi(homeworkId.value, [sub.id])
+    if (res.succeeded > 0) {
+      ElMessage.success('AI 智能预评完成，请查看建议并复核后发布')
+    } else {
+      const errMsg = res.results?.[0]?.error_message || 'AI 预评失败，已自动回退待批改状态'
+      ElMessage.error(errMsg)
+    }
+    await loadSubmissions()
+  } catch {
+    await loadSubmissions()
+  } finally {
+    singleAiGrading.value = false
+  }
+}
+
 async function submitGrade(action: 'publish' | 'save_draft') {
   if (!selectedSub.value) return
   savingGrade.value = true
@@ -310,15 +587,12 @@ async function submitGrade(action: 'publish' | 'save_draft') {
       teacher_comment: gradeForm.teacher_comment,
       action
     })
-    ElMessage.success(action === 'publish' ? '成绩已发布至学生端' : '评分草稿已保存')
+    ElMessage.success(action === 'publish' ? '成绩已复核并发布至学生端' : '评分草稿已保存')
     const idx = submissions.value.findIndex((s) => s.id === updated.id)
     if (idx >= 0) submissions.value[idx] = updated
     selectSubmission(updated)
     if (action === 'publish') {
-      await Promise.all([
-        loadSubmissions(),
-        courseContext.loadCourse(courseId.value, true)
-      ])
+      await Promise.all([loadSubmissions(), courseContext.loadCourse(courseId.value, true)])
     }
   } finally {
     savingGrade.value = false
@@ -369,6 +643,7 @@ onMounted(loadSubmissions)
 .header-actions {
   display: flex;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 .toolbar-card {
@@ -398,6 +673,12 @@ onMounted(loadSubmissions)
 
 .list-pane {
   min-height: 520px;
+}
+
+.select-ops {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .sub-list {
@@ -446,7 +727,7 @@ onMounted(loadSubmissions)
 
 .sub-student {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
 }
 
@@ -464,9 +745,19 @@ onMounted(loadSubmissions)
 .sub-item-meta {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   font-size: 12px;
   color: var(--text-secondary);
+  padding-left: 22px;
+}
+
+.ai-score-pill {
+  font-weight: 600;
+  color: #b45309;
+  background: #fef3c7;
+  padding: 1px 7px;
+  border-radius: 4px;
 }
 
 .score-pill {
@@ -483,9 +774,17 @@ onMounted(loadSubmissions)
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
   padding-bottom: 14px;
   margin-bottom: 14px;
   border-bottom: 1px solid var(--border-light);
+}
+
+.detail-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .detail-stu-title {
@@ -497,6 +796,127 @@ onMounted(loadSubmissions)
 .detail-stu-sub {
   font-size: 12.5px;
   color: var(--text-muted);
+}
+
+/* AI Pre-Grading Card */
+.ai-draft-card {
+  margin-bottom: 18px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  border: 1.5px solid #bfdbfe;
+  background: linear-gradient(180deg, #f5f9ff 0%, #ffffff 100%);
+}
+
+.ai-draft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.ai-draft-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ai-draft-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--navy-800);
+}
+
+.ai-sub-alert {
+  margin-bottom: 12px;
+}
+
+.pii-notice-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  background: #f0fdfa;
+  border: 1px solid #ccfbf1;
+  font-size: 12.5px;
+  color: #115e59;
+  margin-bottom: 12px;
+}
+
+.ai-score-summary {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.ai-score-box {
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.ai-score-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.ai-score-val {
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--navy-800);
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-score-max {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.ai-comment-box {
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+
+.ai-comment-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--navy-800);
+  margin-bottom: 5px;
+}
+
+.ai-comment-text {
+  font-size: 13px;
+  color: var(--text-primary);
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.ai-deduction-wrap {
+  margin-top: 8px;
+}
+
+.ai-deduction-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--navy-800);
+  margin-bottom: 6px;
+}
+
+.deduct-num {
+  font-weight: 700;
+  color: #dc2626;
 }
 
 .ref-collapse {
@@ -530,6 +950,28 @@ onMounted(loadSubmissions)
   font-weight: 700;
   color: var(--navy-800);
   margin-bottom: 8px;
+}
+
+.block-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.block-title-row .block-title {
+  margin-bottom: 0;
+}
+
+.teacher-confirm-note {
+  font-size: 12px;
+  color: #b45309;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  padding: 3px 9px;
+  border-radius: 6px;
 }
 
 .answer-text-box {
@@ -584,7 +1026,8 @@ onMounted(loadSubmissions)
 }
 
 @media (max-width: 960px) {
-  .grading-split {
+  .grading-split,
+  .ai-score-summary {
     grid-template-columns: 1fr;
   }
 }
