@@ -11,8 +11,14 @@
     </div>
 
     <div v-loading="loading">
-      <div v-if="items.length" class="rec-grid">
-        <div v-for="item in items" :key="item.course_id" class="rec-card">
+      <div v-if="items.length" class="rec-grid fx-wake-in">
+        <div
+          v-for="item in items"
+          :key="item.course_id"
+          class="rec-card border-beam-hover"
+          v-spotlight="{ maxTilt: 2.4 }"
+        >
+          <span class="beam-ring" aria-hidden="true" />
           <div class="rec-card-top">
             <div class="rec-code-group">
               <span class="rec-code">{{ item.course_code }}</span>
@@ -160,20 +166,24 @@ onMounted(loadRecommendations)
 }
 
 .rec-card {
-  background: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
+  position: relative;
+  background: var(--glass-surface-bg);
+  backdrop-filter: blur(18px) saturate(175%);
+  -webkit-backdrop-filter: blur(18px) saturate(175%);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--glass-shadow);
   padding: 20px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  transition: transform 0.22s ease, box-shadow 0.24s ease, background 0.24s ease;
 }
 
 .rec-card:hover {
   transform: translateY(-2px);
-  box-shadow: var(--shadow-hover);
+  background: var(--glass-surface-hover-bg);
+  box-shadow: var(--glass-shadow-hover);
 }
 
 .rec-card-top {
@@ -258,9 +268,9 @@ onMounted(loadRecommendations)
 }
 
 .reason-box {
-  background: var(--navy-50);
-  border: 1px solid var(--navy-100);
-  border-radius: 8px;
+  background: var(--glass-inner-tint);
+  border: 1px solid rgba(191, 219, 254, 0.55);
+  border-radius: 10px;
   padding: 10px 12px;
 }
 

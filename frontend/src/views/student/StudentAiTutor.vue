@@ -75,7 +75,8 @@
       </aside>
 
       <!-- Right: Chat Thread & Composer -->
-      <section class="surface-card chat-pane">
+      <section class="surface-card chat-pane" :class="{ 'border-beam-ai': qaStreaming }">
+        <span v-if="qaStreaming" class="beam-ring" aria-hidden="true" />
         <div ref="chatScrollRef" class="chat-messages" v-loading="messagesLoading">
           <template v-if="messages.length">
             <div
@@ -285,7 +286,8 @@
         </div>
       </div>
 
-      <section class="surface-card summary-result-card">
+      <section class="surface-card summary-result-card" :class="{ 'border-beam-ai': summaryStreaming }">
+        <span v-if="summaryStreaming" class="beam-ring" aria-hidden="true" />
         <div class="section-header">
           <div style="display: flex; align-items: center; gap: 10px">
             <h2 class="section-title">课件重点摘要结果</h2>

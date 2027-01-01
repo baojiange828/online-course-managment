@@ -24,9 +24,11 @@
         <div
           v-for="course in filteredCourses"
           :key="course.id"
-          class="course-card"
+          class="course-card border-beam-hover"
+          v-spotlight="{ maxTilt: 2.4 }"
           @click="enterCourse(course.id)"
         >
+          <span class="beam-ring" aria-hidden="true" />
           <div class="card-top">
             <span class="code-badge">{{ course.course_code }}</span>
             <div class="badges-right">

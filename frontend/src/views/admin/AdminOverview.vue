@@ -30,72 +30,91 @@
     </el-alert>
 
     <!-- 6 KPI Cards -->
-    <div class="kpi-grid-6">
-      <div class="kpi-card">
+    <div class="kpi-grid-6 fx-wake-in">
+      <div class="kpi-card border-beam-hover" v-spotlight>
+        <span class="beam-ring" aria-hidden="true" />
         <div>
           <div class="kpi-label">平台总用户数</div>
-          <div class="kpi-value">{{ overview?.total_users ?? 0 }}</div>
+          <div class="kpi-value">
+            <CountUp :value="overview?.total_users ?? 0" />
+          </div>
           <div class="kpi-sub">全部角色注册账号</div>
         </div>
-        <div class="kpi-icon" style="background: #eaf0f8; color: #1b365d">
+        <div class="kpi-icon" style="background: rgba(234, 240, 248, 0.85); color: #1b365d">
           <el-icon><UserFilled /></el-icon>
         </div>
       </div>
 
-      <div class="kpi-card">
+      <div class="kpi-card border-beam-hover" v-spotlight>
+        <span class="beam-ring" aria-hidden="true" />
         <div>
           <div class="kpi-label">在籍学生数</div>
-          <div class="kpi-value">{{ overview?.student_count ?? 0 }}</div>
+          <div class="kpi-value">
+            <CountUp :value="overview?.student_count ?? 0" />
+          </div>
           <div class="kpi-sub">学生端学习用户</div>
         </div>
-        <div class="kpi-icon" style="background: #e6f4ff; color: #2b6cb0">
+        <div class="kpi-icon" style="background: rgba(230, 244, 255, 0.88); color: #2b6cb0">
           <el-icon><User /></el-icon>
         </div>
       </div>
 
-      <div class="kpi-card">
+      <div class="kpi-card border-beam-hover" v-spotlight>
+        <span class="beam-ring" aria-hidden="true" />
         <div>
           <div class="kpi-label">任课教师数</div>
-          <div class="kpi-value">{{ overview?.teacher_count ?? 0 }}</div>
+          <div class="kpi-value">
+            <CountUp :value="overview?.teacher_count ?? 0" />
+          </div>
           <div class="kpi-sub">教师端授课用户</div>
         </div>
-        <div class="kpi-icon" style="background: #f0fdfa; color: #0d9488">
+        <div class="kpi-icon" style="background: rgba(240, 253, 250, 0.88); color: #0d9488">
           <el-icon><Avatar /></el-icon>
         </div>
       </div>
 
-      <div class="kpi-card">
+      <div class="kpi-card border-beam-hover" v-spotlight>
+        <span class="beam-ring" aria-hidden="true" />
         <div>
           <div class="kpi-label">开课总数</div>
-          <div class="kpi-value">{{ overview?.course_count ?? 0 }}</div>
+          <div class="kpi-value">
+            <CountUp :value="overview?.course_count ?? 0" />
+          </div>
           <div class="kpi-sub">平台在建与开课总数</div>
         </div>
-        <div class="kpi-icon" style="background: #eef2ff; color: #4338ca">
+        <div class="kpi-icon" style="background: rgba(238, 242, 255, 0.88); color: #4338ca">
           <el-icon><Reading /></el-icon>
         </div>
       </div>
 
-      <div class="kpi-card">
+      <div class="kpi-card border-beam-hover" v-spotlight>
+        <span class="beam-ring" aria-hidden="true" />
         <div>
           <div class="kpi-label">活跃教学班级</div>
-          <div class="kpi-value">{{ overview?.active_class_count ?? 0 }}</div>
+          <div class="kpi-value">
+            <CountUp :value="overview?.active_class_count ?? 0" />
+          </div>
           <div class="kpi-sub">已维护班级数量</div>
         </div>
-        <div class="kpi-icon" style="background: #f0fdf4; color: #16a34a">
+        <div class="kpi-icon" style="background: rgba(240, 253, 244, 0.88); color: #16a34a">
           <el-icon><OfficeBuilding /></el-icon>
         </div>
       </div>
 
       <div
-        class="kpi-card clickable-card"
+        class="kpi-card border-beam-hover clickable-card"
+        v-spotlight
         @click="router.push('/admin/courses/permissions')"
       >
+        <span class="beam-ring" aria-hidden="true" />
         <div>
           <div class="kpi-label">课程权限配置</div>
-          <div class="kpi-value">{{ overview?.course_count ?? 0 }}</div>
+          <div class="kpi-value">
+            <CountUp :value="overview?.course_count ?? 0" />
+          </div>
           <div class="kpi-sub">分配教师权限与按班批量注册</div>
         </div>
-        <div class="kpi-icon" style="background: #fffbeb; color: #d97706">
+        <div class="kpi-icon" style="background: rgba(255, 251, 235, 0.88); color: #d97706">
           <el-icon><Key /></el-icon>
         </div>
       </div>
@@ -217,6 +236,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import CountUp from '@/components/CountUp.vue'
 import { getAdminOverviewApi } from '@/api/overview'
 import type { AdminOverviewData } from '@/types'
 
@@ -291,16 +311,17 @@ onMounted(loadOverview)
   align-items: center;
   gap: 14px;
   padding: 14px;
-  border: 1px solid var(--border-color);
+  border: 1px solid rgba(255, 255, 255, 0.85);
   border-radius: var(--radius-md);
-  background: #ffffff;
+  background: var(--glass-inner-bg);
+  box-shadow: 0 2px 10px rgba(27, 54, 93, 0.04);
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: all 0.18s ease;
 }
 
 .quick-item:hover {
-  border-color: var(--navy-600);
-  background: var(--navy-50);
+  border-color: rgba(47, 90, 148, 0.35);
+  background: rgba(255, 255, 255, 0.88);
 }
 
 .quick-item-icon {

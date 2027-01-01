@@ -234,7 +234,8 @@
           </section>
 
           <!-- (d) Live AI Streaming Wrong-Cause Analysis Panel -->
-          <section v-if="aiAnalysisOpen" class="surface-card ai-analysis-card">
+          <section v-if="aiAnalysisOpen" class="surface-card ai-analysis-card" :class="{ 'border-beam-ai': aiStreaming }">
+            <span v-if="aiStreaming" class="beam-ring" aria-hidden="true" />
             <div class="section-header">
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
                 <h2 class="section-title">AI 错因解析 · {{ aiAnalysisTitle }}</h2>

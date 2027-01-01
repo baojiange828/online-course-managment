@@ -51,11 +51,24 @@ a {
 }
 
 .surface-card {
-  background: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
+  position: relative;
+  background: var(--glass-surface-bg);
+  backdrop-filter: blur(18px) saturate(175%);
+  -webkit-backdrop-filter: blur(18px) saturate(175%);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--glass-shadow);
   padding: 20px;
+  transition: box-shadow 0.24s ease, border-color 0.24s ease, background 0.24s ease;
+}
+
+.surface-card .el-table {
+  --el-table-bg-color: rgba(255, 255, 255, 0.56);
+  --el-table-tr-bg-color: rgba(255, 255, 255, 0.48);
+  --el-table-header-bg-color: rgba(234, 242, 252, 0.72);
+  --el-table-row-hover-bg-color: rgba(226, 238, 253, 0.58);
+  border-radius: 10px;
+  overflow: hidden;
 }
 
 .section-header {
@@ -98,21 +111,25 @@ a {
 }
 
 .kpi-card {
-  background: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
+  position: relative;
+  background: var(--glass-surface-bg);
+  backdrop-filter: blur(18px) saturate(175%);
+  -webkit-backdrop-filter: blur(18px) saturate(175%);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--glass-shadow);
   padding: 18px 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  transition: transform 0.22s ease, box-shadow 0.24s ease, background 0.24s ease;
 }
 
 .kpi-card:hover {
   transform: translateY(-2px);
-  box-shadow: var(--shadow-hover);
+  background: var(--glass-surface-hover-bg);
+  box-shadow: var(--glass-shadow-hover);
 }
 
 .kpi-label {
@@ -153,22 +170,26 @@ a {
 }
 
 .course-card {
-  background: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
+  position: relative;
+  background: var(--glass-surface-bg);
+  backdrop-filter: blur(18px) saturate(175%);
+  -webkit-backdrop-filter: blur(18px) saturate(175%);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--glass-shadow);
   padding: 20px;
   display: flex;
   flex-direction: column;
   gap: 12px;
   cursor: pointer;
-  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  transition: transform 0.22s ease, box-shadow 0.24s ease, background 0.24s ease, border-color 0.22s ease;
 }
 
 .course-card:hover {
   transform: translateY(-3px);
-  box-shadow: var(--shadow-hover);
-  border-color: var(--navy-600);
+  background: var(--glass-surface-hover-bg);
+  box-shadow: var(--glass-shadow-hover);
+  border-color: rgba(255, 255, 255, 0.96);
 }
 
 .ellipsis-2 {

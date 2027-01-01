@@ -17,52 +17,62 @@
     </div>
 
     <!-- 4 KPI Cards -->
-    <div class="kpi-grid">
-      <div class="kpi-card">
+    <div class="kpi-grid fx-wake-in">
+      <div class="kpi-card border-beam-hover" v-spotlight>
+        <span class="beam-ring" aria-hidden="true" />
         <div>
           <div class="kpi-label">负责授课数</div>
-          <div class="kpi-value">{{ overview?.course_count ?? 0 }}</div>
+          <div class="kpi-value">
+            <CountUp :value="overview?.course_count ?? 0" />
+          </div>
           <div class="kpi-sub">当前已授权课程</div>
         </div>
-        <div class="kpi-icon" style="background: #eaf0f8; color: #1b365d">
+        <div class="kpi-icon" style="background: rgba(234, 240, 248, 0.85); color: #1b365d">
           <el-icon><Reading /></el-icon>
         </div>
       </div>
 
-      <div class="kpi-card">
+      <div class="kpi-card border-beam-hover" v-spotlight>
+        <span class="beam-ring" aria-hidden="true" />
         <div>
           <div class="kpi-label">授课学生总数</div>
-          <div class="kpi-value">{{ overview?.total_students ?? 0 }}</div>
+          <div class="kpi-value">
+            <CountUp :value="overview?.total_students ?? 0" />
+          </div>
           <div class="kpi-sub">各课程已注册学生人次</div>
         </div>
-        <div class="kpi-icon" style="background: #e6f4ff; color: #2b6cb0">
+        <div class="kpi-icon" style="background: rgba(230, 244, 255, 0.88); color: #2b6cb0">
           <el-icon><User /></el-icon>
         </div>
       </div>
 
-      <div class="kpi-card">
+      <div class="kpi-card border-beam-hover" v-spotlight>
+        <span class="beam-ring" aria-hidden="true" />
         <div>
           <div class="kpi-label">待审批选课申请</div>
           <div
             class="kpi-value"
             :style="{ color: (overview?.pending_enrollment_count ?? 0) > 0 ? '#d97706' : '#1b365d' }"
           >
-            {{ overview?.pending_enrollment_count ?? 0 }}
+            <CountUp :value="overview?.pending_enrollment_count ?? 0" />
           </div>
           <div class="kpi-sub">学生自主选课待任课教师审批</div>
         </div>
-        <div class="kpi-icon" style="background: #fffbeb; color: #d97706">
+        <div class="kpi-icon" style="background: rgba(255, 251, 235, 0.88); color: #d97706">
           <el-icon><BellFilled /></el-icon>
         </div>
       </div>
 
-      <div class="kpi-card">
+      <div class="kpi-card border-beam-hover" v-spotlight>
+        <span class="beam-ring" aria-hidden="true" />
         <div>
           <div class="kpi-label">已上传教学资源</div>
-          <div class="kpi-value">{{ overview?.resource_count ?? 0 }}</div>
+          <div class="kpi-value">
+            <CountUp :value="overview?.resource_count ?? 0" />
+          </div>
           <div class="kpi-sub">课件 / 文档 / 音视频总数</div>
         </div>
-        <div class="kpi-icon" style="background: #f0fdfa; color: #0d9488">
+        <div class="kpi-icon" style="background: rgba(240, 253, 250, 0.88); color: #0d9488">
           <el-icon><FolderOpened /></el-icon>
         </div>
       </div>
@@ -82,9 +92,11 @@
         <div
           v-for="course in overview.courses"
           :key="course.id"
-          class="course-card"
+          class="course-card border-beam-hover"
+          v-spotlight="{ maxTilt: 2.4 }"
           @click="enterCourse(course.id)"
         >
+          <span class="beam-ring" aria-hidden="true" />
           <div class="course-card-top">
             <span class="course-code-tag">{{ course.course_code }}</span>
             <div style="display: flex; gap: 6px; align-items: center">
@@ -139,6 +151,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import CountUp from '@/components/CountUp.vue'
 import { getTeacherOverviewApi } from '@/api/overview'
 import type { TeacherOverviewData } from '@/types'
 
@@ -198,8 +211,9 @@ onMounted(loadOverview)
   flex-wrap: wrap;
   gap: 12px;
   padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--navy-50);
+  border-radius: 10px;
+  background: var(--glass-inner-tint);
+  border: 1px solid rgba(191, 219, 254, 0.45);
 }
 
 .metric-pill {

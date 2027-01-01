@@ -127,7 +127,8 @@
       </section>
 
       <!-- Right: Streaming Markdown Preview -->
-      <section class="surface-card preview-card">
+      <section class="surface-card preview-card" :class="{ 'border-beam-ai': streaming }">
+        <span v-if="streaming" class="beam-ring" aria-hidden="true" />
         <div class="section-header">
           <div class="preview-title-wrap">
             <h2 class="section-title">实时教学大纲与周进度预览</h2>

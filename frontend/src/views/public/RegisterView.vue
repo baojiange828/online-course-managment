@@ -1,6 +1,12 @@
 <template>
   <div class="register-page">
-    <div class="register-card">
+    <div class="aurora-backdrop" aria-hidden="true">
+      <div class="aurora-orb orb-1" />
+      <div class="aurora-orb orb-2" />
+      <div class="aurora-ribbon ribbon-1" />
+    </div>
+    <div class="register-card border-beam-dark fx-wake-in">
+      <span class="beam-ring" aria-hidden="true" />
       <div class="register-header">
         <div class="register-badge">师生自助注册</div>
         <h1>创建平台账号</h1>
@@ -386,21 +392,81 @@ onMounted(loadMajorsTree)
 
 <style scoped>
 .register-page {
+  position: relative;
   min-height: 100vh;
-  background: linear-gradient(135deg, #f0f4f9 0%, #e4ecf5 100%);
+  background: radial-gradient(circle at 20% 20%, #142652 0%, #0a1329 48%, #060b18 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 28px 18px;
+  overflow: hidden;
+}
+
+.aurora-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.aurora-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(76px);
+  opacity: 0.5;
+}
+
+.orb-1 {
+  width: 500px;
+  height: 500px;
+  top: -140px;
+  left: -80px;
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.5) 0%, transparent 70%);
+}
+
+.orb-2 {
+  width: 520px;
+  height: 520px;
+  bottom: -160px;
+  right: -90px;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.4) 0%, transparent 70%);
+}
+
+.aurora-ribbon {
+  position: absolute;
+  left: -20%;
+  top: 42%;
+  width: 150%;
+  height: 110px;
+  border-radius: 999px;
+  animation: auroraDrift 15s ease-in-out infinite;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(129, 140, 248, 0.22) 22%,
+    rgba(186, 230, 253, 0.55) 52%,
+    rgba(99, 102, 241, 0.3) 80%,
+    transparent 100%
+  );
+  box-shadow: 0 0 34px rgba(147, 197, 253, 0.42);
+  filter: blur(1.5px);
 }
 
 .register-card {
+  position: relative;
+  z-index: 1;
   width: 100%;
   max-width: 720px;
-  background: #ffffff;
-  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 20px;
   padding: 36px 40px;
-  box-shadow: 0 20px 50px rgba(27, 54, 93, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 26px 64px rgba(2, 6, 20, 0.5);
 }
 
 .register-header {

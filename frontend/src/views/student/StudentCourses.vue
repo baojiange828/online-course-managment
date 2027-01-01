@@ -24,9 +24,11 @@
         <div
           v-for="course in filteredCourses"
           :key="course.id"
-          class="course-card"
+          class="course-card border-beam-hover"
+          v-spotlight="{ maxTilt: 2.4 }"
           @click="enterCourse(course.id)"
         >
+          <span class="beam-ring" aria-hidden="true" />
           <div class="card-top">
             <span class="code-pill">{{ course.course_code }}</span>
             <span class="credit-meta">{{ course.credit ?? 0 }} 学分 · {{ course.total_hours ?? 0 }} 学时</span>
@@ -165,9 +167,10 @@ onMounted(loadCourses)
 }
 
 .progress-block {
-  background: var(--navy-50);
+  background: var(--glass-inner-tint);
+  border: 1px solid rgba(191, 219, 254, 0.45);
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 .progress-meta {

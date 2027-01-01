@@ -17,57 +17,65 @@
     </div>
 
     <!-- Top 1-Row 4-Column Compact KPI Cards -->
-    <div class="kpi-grid">
-      <div class="kpi-card clickable" @click="router.push('/student/courses')">
+    <div class="kpi-grid fx-wake-in">
+      <div class="kpi-card border-beam-hover clickable" v-spotlight @click="router.push('/student/courses')">
+        <span class="beam-ring" aria-hidden="true" />
         <div>
           <div class="kpi-label">已选课程数</div>
-          <div class="kpi-value">{{ overview?.enrolled_course_count ?? 0 }}</div>
+          <div class="kpi-value">
+            <CountUp :value="overview?.enrolled_course_count ?? 0" />
+          </div>
           <div class="kpi-sub">本学期在修课程</div>
         </div>
-        <div class="kpi-icon" style="background: #eaf0f8; color: #1b365d">
+        <div class="kpi-icon" style="background: rgba(234, 240, 248, 0.85); color: #1b365d">
           <el-icon><Reading /></el-icon>
         </div>
       </div>
 
-      <div class="kpi-card">
+      <div class="kpi-card border-beam-hover" v-spotlight>
+        <span class="beam-ring" aria-hidden="true" />
         <div>
           <div class="kpi-label">待提交作业</div>
           <div
             class="kpi-value"
             :style="{ color: (overview?.pending_homework_count ?? 0) > 0 ? '#dc2626' : '#1b365d' }"
           >
-            {{ overview?.pending_homework_count ?? 0 }}
+            <CountUp :value="overview?.pending_homework_count ?? 0" />
           </div>
           <div class="kpi-sub">待提交课程作业</div>
         </div>
-        <div class="kpi-icon" style="background: #fef2f2; color: #dc2626">
+        <div class="kpi-icon" style="background: rgba(254, 242, 242, 0.88); color: #dc2626">
           <el-icon><AlarmClock /></el-icon>
         </div>
       </div>
 
-      <div class="kpi-card">
+      <div class="kpi-card border-beam-hover" v-spotlight>
+        <span class="beam-ring" aria-hidden="true" />
         <div>
           <div class="kpi-label">平均学习进度</div>
-          <div class="kpi-value">{{ formatPercent(overview?.avg_progress_percent) }}%</div>
+          <div class="kpi-value">
+            <CountUp :value="overview?.avg_progress_percent ?? 0" :decimals="1" suffix="%" />
+          </div>
           <div class="kpi-sub">已完成课程资源占比</div>
         </div>
-        <div class="kpi-icon" style="background: #f0fdfa; color: #0d9488">
+        <div class="kpi-icon" style="background: rgba(240, 253, 250, 0.88); color: #0d9488">
           <el-icon><TrendCharts /></el-icon>
         </div>
       </div>
 
-      <div class="kpi-card">
+      <div class="kpi-card border-beam-hover" v-spotlight>
+        <span class="beam-ring" aria-hidden="true" />
         <div>
           <div class="kpi-label">薄弱知识点</div>
           <div
             class="kpi-value"
             :style="{ color: (overview?.weak_kp_count ?? 0) > 0 ? '#d97706' : '#1b365d' }"
           >
-            {{ overview?.weak_kp_count ?? 0 }}
+            <CountUp :value="overview?.weak_kp_count ?? 0" />
           </div>
           <div class="kpi-sub">建议重点复习</div>
         </div>
-        <div class="kpi-icon" style="background: #fffbeb; color: #d97706">
+        <div class="kpi-icon" style="background: rgba(255, 251, 235, 0.88); color: #d97706">
           <el-icon><Aim /></el-icon>
         </div>
       </div>
@@ -218,6 +226,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import CountUp from '@/components/CountUp.vue'
 import { getStudentOverviewApi } from '@/api/overview'
 import type { StudentOverviewData } from '@/types'
 import { formatDateTime, formatRemainingTime } from '@/utils/format'
@@ -301,13 +310,15 @@ onBeforeUnmount(() => {
   gap: 14px;
   padding: 14px 16px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-color);
-  background: #ffffff;
-  transition: all 0.15s ease;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: var(--glass-inner-bg);
+  box-shadow: 0 2px 10px rgba(27, 54, 93, 0.04);
+  transition: all 0.18s ease;
 }
 
 .hw-item:hover {
-  border-color: var(--navy-600);
+  border-color: rgba(47, 90, 148, 0.35);
+  background: rgba(255, 255, 255, 0.88);
 }
 
 .hw-item.is-urgent {
@@ -375,16 +386,16 @@ onBeforeUnmount(() => {
 
 .progress-row {
   padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--border-light);
-  background: #fafcff;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: var(--glass-inner-bg);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all 0.18s ease;
 }
 
 .progress-row:hover {
-  border-color: var(--navy-600);
-  background: var(--navy-50);
+  border-color: rgba(47, 90, 148, 0.35);
+  background: rgba(255, 255, 255, 0.88);
 }
 
 .progress-row-head {

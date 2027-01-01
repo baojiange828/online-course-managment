@@ -44,52 +44,72 @@
           </div>
         </div>
 
-        <nav class="sidebar-nav">
+        <nav ref="navRef" class="sidebar-nav">
           <div class="nav-group-label">
             {{ auth.role === 'teacher' ? '单课教学工作台' : '单课学习工作台' }}
           </div>
-          <router-link
-            v-for="item in courseMenuItems"
-            :key="item.key"
-            :to="item.to"
-            class="nav-item"
-            :class="{ 'is-active': activeCourseMenuKey === item.key }"
-            @click="mobileMenuOpen = false"
-          >
-            <el-icon class="nav-icon"><component :is="item.icon" /></el-icon>
-            <span class="nav-label">{{ item.label }}</span>
-            <span
-              v-if="item.alertCount && item.alertCount > 0"
-              class="nav-alert-dot"
-              :title="`有 ${item.alertCount} 项待处理`"
+          <div class="nav-items-wrap">
+            <div
+              class="nav-liquid-pill"
+              :class="{ 'is-visible': pillVisible, 'is-stretching': pillStretching }"
+              :style="pillStyle"
+              aria-hidden="true"
+            />
+            <router-link
+              v-for="item in courseMenuItems"
+              :key="item.key"
+              :to="item.to"
+              class="nav-item"
+              :class="{ 'is-active': activeCourseMenuKey === item.key }"
+              @click="mobileMenuOpen = false"
             >
-              {{ item.alertCount > 99 ? '99+' : item.alertCount }}
-            </span>
-            <span v-else-if="item.badge" class="nav-badge">{{ item.badge }}</span>
-          </router-link>
+              <el-icon class="nav-icon"><component :is="item.icon" /></el-icon>
+              <span class="nav-label">{{ item.label }}</span>
+              <span
+                v-if="item.alertCount && item.alertCount > 0"
+                class="nav-alert-dot"
+                :title="`有 ${item.alertCount} 项待处理`"
+              >
+                {{ item.alertCount > 99 ? '99+' : item.alertCount }}
+              </span>
+              <span v-else-if="item.badge" class="nav-badge">{{ item.badge }}</span>
+            </router-link>
+          </div>
         </nav>
       </template>
 
       <!-- Dual-Layer Context Switch: Global Workbench -->
       <template v-else>
-        <nav class="sidebar-nav">
+        <nav ref="navRef" class="sidebar-nav">
           <div class="nav-group-label">{{ globalGroupLabel }}</div>
-          <router-link
-            v-for="item in globalMenuItems"
-            :key="item.to"
-            :to="item.to"
-            class="nav-item"
-            :class="{ 'is-active': activeGlobalMenuKey === item.to }"
-            @click="mobileMenuOpen = false"
-          >
-            <el-icon class="nav-icon"><component :is="item.icon" /></el-icon>
-            <span class="nav-label">{{ item.label }}</span>
-          </router-link>
+          <div class="nav-items-wrap">
+            <div
+              class="nav-liquid-pill"
+              :class="{ 'is-visible': pillVisible, 'is-stretching': pillStretching }"
+              :style="pillStyle"
+              aria-hidden="true"
+            />
+            <router-link
+              v-for="item in globalMenuItems"
+              :key="item.to"
+              :to="item.to"
+              class="nav-item"
+              :class="{ 'is-active': activeGlobalMenuKey === item.to }"
+              @click="mobileMenuOpen = false"
+            >
+              <el-icon class="nav-icon"><component :is="item.icon" /></el-icon>
+              <span class="nav-label">{{ item.label }}</span>
+            </router-link>
+          </div>
         </nav>
       </template>
 
       <div class="sidebar-footer">
-        <div class="sidebar-user-mini">
+        <div
+          class="sidebar-user-mini border-beam-dark-hover"
+          v-spotlight="{ dark: true, maxTilt: 2.2 }"
+        >
+          <span class="beam-ring" aria-hidden="true" />
           <div class="user-avatar">{{ userInitial }}</div>
           <div class="user-mini-info">
             <div class="user-mini-name">{{ auth.user?.real_name || auth.user?.username }}</div>
@@ -131,10 +151,16 @@
             {{ getRoleLabel(auth.role) }}
           </el-tag>
 
-          <el-dropdown trigger="click" @command="handleUserCommand">
-            <div class="user-trigger">
+          <el-dropdown
+            trigger="click"
+            popper-class="glass-dropdown-popper"
+            @command="handleUserCommand"
+          >
+            <div class="user-trigger border-beam-hover">
+              <span class="beam-ring" aria-hidden="true" />
+              <span class="user-trigger-avatar">{{ userInitial }}</span>
               <span class="user-name">{{ auth.user?.real_name || auth.user?.username }}</span>
-              <el-icon><ArrowDown /></el-icon>
+              <el-icon class="user-caret"><ArrowDown /></el-icon>
             </div>
             <template #dropdown>
               <el-dropdown-menu>
@@ -150,7 +176,7 @@
                   <el-icon><Key /></el-icon>
                   修改密码
                 </el-dropdown-item>
-                <el-dropdown-item command="logout">
+                <el-dropdown-item command="logout" class="is-danger-item">
                   <el-icon><SwitchButton /></el-icon>
                   退出登录
                 </el-dropdown-item>
@@ -170,6 +196,8 @@
       v-model="pwdDialogVisible"
       title="修改登录密码"
       width="420px"
+      class="glass-dialog"
+      modal-class="glass-dialog-overlay"
       :close-on-click-modal="false"
       @closed="resetPwdForm"
     >
@@ -215,7 +243,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { getDefaultHomeByRole, useAuthStore } from '@/stores/auth'
@@ -316,6 +344,60 @@ const courseMenuItems = computed(() => {
 const activeGlobalMenuKey = computed(() => route.meta.activeMenuKey || route.path)
 const activeCourseMenuKey = computed(() => route.meta.activeMenuKey || '')
 
+// Liquid Glass Droplet Sliding Pill state
+const navRef = ref<HTMLElement | null>(null)
+const pillTop = ref(0)
+const pillHeight = ref(42)
+const pillVisible = ref(false)
+const pillStretching = ref(false)
+let stretchTimer: ReturnType<typeof setTimeout> | null = null
+
+const pillStyle = computed(() => ({
+  transform: `translate3d(0, ${pillTop.value}px, 0) scaleY(${pillStretching.value ? 1.16 : 1}) scaleX(${pillStretching.value ? 0.96 : 1})`,
+  height: `${pillHeight.value}px`
+}))
+
+function updateLiquidPill(animateStretch: boolean) {
+  nextTick(() => {
+    const navEl = navRef.value
+    if (!navEl) return
+    const activeEl = navEl.querySelector('.nav-item.is-active') as HTMLElement | null
+    if (!activeEl) {
+      pillVisible.value = false
+      return
+    }
+    const nextTop = activeEl.offsetTop
+    const nextHeight = activeEl.offsetHeight
+    const moved = pillVisible.value && Math.abs(nextTop - pillTop.value) > 4
+
+    if (animateStretch && moved) {
+      pillStretching.value = true
+      if (stretchTimer) clearTimeout(stretchTimer)
+      stretchTimer = setTimeout(() => {
+        pillStretching.value = false
+      }, 170)
+    }
+
+    pillTop.value = nextTop
+    pillHeight.value = nextHeight
+    pillVisible.value = true
+  })
+}
+
+watch(
+  [activeGlobalMenuKey, activeCourseMenuKey, isCourseContext],
+  ([, , inCtx], [, , prevInCtx]) => {
+    updateLiquidPill(inCtx === prevInCtx)
+  },
+  { flush: 'post' }
+)
+
+watch(
+  [globalMenuItems, courseMenuItems],
+  () => updateLiquidPill(false),
+  { flush: 'post' }
+)
+
 const userInitial = computed(() => {
   const name = auth.user?.real_name || auth.user?.username || 'U'
   return name.slice(0, 1).toUpperCase()
@@ -396,7 +478,8 @@ async function handleUserCommand(command: string) {
       await ElMessageBox.confirm('确定要退出当前账号吗？', '退出登录', {
         confirmButtonText: '确认退出',
         cancelButtonText: '取消',
-        type: 'warning'
+        type: 'warning',
+        customClass: 'glass-message-box'
       })
       await auth.logout()
       courseContext.clearCourse()
@@ -411,10 +494,12 @@ onMounted(() => {
   if (auth.isAuthenticated) {
     auth.startHeartbeat()
   }
+  updateLiquidPill(false)
 })
 
 onBeforeUnmount(() => {
   auth.stopHeartbeat()
+  if (stretchTimer) clearTimeout(stretchTimer)
 })
 </script>
 
@@ -427,7 +512,10 @@ onBeforeUnmount(() => {
 
 .app-sidebar {
   width: var(--sidebar-width);
-  background: linear-gradient(180deg, #1b365d 0%, #142a4a 100%);
+  background:
+    radial-gradient(circle at 15% 18%, rgba(99, 102, 241, 0.24) 0%, transparent 48%),
+    radial-gradient(circle at 85% 78%, rgba(56, 189, 248, 0.16) 0%, transparent 50%),
+    linear-gradient(180deg, #162e54 0%, #102442 52%, #0c1b33 100%);
   color: #ffffff;
   display: flex;
   flex-direction: column;
@@ -437,7 +525,27 @@ onBeforeUnmount(() => {
   bottom: 0;
   left: 0;
   z-index: 30;
-  box-shadow: 2px 0 12px rgba(16, 36, 64, 0.16);
+  box-shadow: 4px 0 24px rgba(10, 22, 46, 0.22);
+  overflow: hidden;
+}
+
+.app-sidebar::before {
+  content: '';
+  position: absolute;
+  top: 22%;
+  left: -40%;
+  width: 190%;
+  height: 76px;
+  transform: rotate(-18deg);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(147, 197, 253, 0.14) 45%,
+    rgba(255, 255, 255, 0.16) 55%,
+    transparent 100%
+  );
+  pointer-events: none;
+  filter: blur(8px);
 }
 
 .sidebar-brand {
@@ -453,8 +561,10 @@ onBeforeUnmount(() => {
 .brand-logo {
   width: 36px;
   height: 36px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.22) 0%, rgba(147, 197, 253, 0.1) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -489,23 +599,31 @@ onBeforeUnmount(() => {
   gap: 6px;
   width: 100%;
   padding: 7px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 9px;
   background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
   color: #ffffff;
   font-size: 13px;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.18s ease, transform 0.18s ease;
 }
 
 .back-btn:hover {
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.16);
+  transform: translateX(-2px);
 }
 
 .course-identity-card {
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 9px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(147, 197, 253, 0.06) 100%);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 6px 18px rgba(6, 15, 34, 0.22);
+  border-radius: 12px;
   padding: 11px 12px;
 }
 
@@ -538,12 +656,61 @@ onBeforeUnmount(() => {
 }
 
 .sidebar-nav {
+  position: relative;
   flex: 1;
   padding: 14px 12px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+}
+
+.nav-items-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* Liquid Glass Droplet Sliding Selection Pill */
+.nav-liquid-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  border-radius: 12px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(147, 197, 253, 0.14) 55%,
+    rgba(255, 255, 255, 0.18) 100%
+  );
+  backdrop-filter: blur(18px) saturate(185%);
+  -webkit-backdrop-filter: blur(18px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.62),
+    inset 0 -1px 1px rgba(147, 197, 253, 0.22),
+    0 8px 22px rgba(5, 13, 30, 0.32);
+  transform-origin: center center;
+  will-change: transform, height;
+  transition:
+    transform 0.38s cubic-bezier(0.22, 1.18, 0.36, 1),
+    height 0.26s ease,
+    opacity 0.2s ease;
+}
+
+.nav-liquid-pill.is-visible {
+  opacity: 1;
+}
+
+.nav-liquid-pill.is-stretching {
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.78),
+    inset 0 -1px 2px rgba(125, 211, 252, 0.36),
+    0 10px 26px rgba(56, 189, 248, 0.22);
 }
 
 .nav-group-label {
@@ -556,27 +723,34 @@ onBeforeUnmount(() => {
 }
 
 .nav-item {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: 8px;
-  color: rgba(255, 255, 255, 0.82);
+  border-radius: 12px;
+  color: rgba(226, 232, 240, 0.8);
   font-size: 14px;
   font-weight: 500;
-  transition: background 0.16s ease, color 0.16s ease;
+  transition: background 0.16s ease, color 0.18s ease;
 }
 
-.nav-item:hover {
-  background: rgba(255, 255, 255, 0.1);
+.nav-item:hover:not(.is-active) {
+  background: rgba(255, 255, 255, 0.08);
   color: #ffffff;
 }
 
 .nav-item.is-active {
-  background: #ffffff;
-  color: var(--navy-800);
+  background: transparent;
+  color: #ffffff;
   font-weight: 600;
-  box-shadow: 0 3px 10px rgba(10, 22, 42, 0.22);
+  text-shadow: 0 1px 8px rgba(7, 18, 40, 0.35);
+}
+
+.nav-item.is-active .nav-icon {
+  color: #bae6fd;
+  filter: drop-shadow(0 0 6px rgba(125, 211, 252, 0.65));
 }
 
 .nav-icon {
@@ -623,21 +797,73 @@ onBeforeUnmount(() => {
 }
 
 .sidebar-footer {
-  padding: 12px 14px;
+  position: relative;
+  padding: 12px;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 
+.sidebar-footer::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    180px circle at 22% 85%,
+    rgba(56, 189, 248, 0.16) 0%,
+    transparent 70%
+  );
+  pointer-events: none;
+}
+
 .sidebar-user-mini {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
+  padding: 10px 11px;
+  border-radius: 13px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.17) 0%,
+    rgba(147, 197, 253, 0.09) 55%,
+    rgba(255, 255, 255, 0.13) 100%
+  );
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.5),
+    inset 0 -1px 1px rgba(147, 197, 253, 0.18),
+    0 8px 22px rgba(4, 12, 28, 0.34);
+  transition: background 0.22s ease, border-color 0.22s ease, box-shadow 0.24s ease;
+}
+
+.sidebar-user-mini:hover {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(147, 197, 253, 0.15) 55%,
+    rgba(255, 255, 255, 0.19) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.38);
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.66),
+    inset 0 -1px 1px rgba(125, 211, 252, 0.28),
+    0 12px 26px rgba(4, 12, 28, 0.42);
 }
 
 .user-avatar {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.18);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.3) 0%,
+    rgba(125, 211, 252, 0.18) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.58),
+    0 3px 10px rgba(4, 12, 28, 0.28);
   color: #ffffff;
   font-weight: 700;
   font-size: 14px;
@@ -655,6 +881,7 @@ onBeforeUnmount(() => {
   font-size: 13px;
   font-weight: 600;
   color: #ffffff;
+  text-shadow: 0 1px 6px rgba(4, 12, 28, 0.35);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -662,24 +889,58 @@ onBeforeUnmount(() => {
 
 .user-mini-sub {
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.65);
+  color: rgba(226, 232, 240, 0.78);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .app-main {
+  position: relative;
   flex: 1;
   margin-left: var(--sidebar-width);
   display: flex;
   flex-direction: column;
   min-width: 0;
+  background: linear-gradient(145deg, #e9f1fc 0%, #f3f7fd 48%, #edf2fc 100%);
+}
+
+/* Soft Glacier Aurora Ambient Backdrop so Light Liquid Glass cards visibly refract light */
+.app-main::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: var(--sidebar-width);
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(620px circle at 14% 12%, rgba(56, 189, 248, 0.22) 0%, transparent 62%),
+    radial-gradient(680px circle at 88% 18%, rgba(99, 102, 241, 0.17) 0%, transparent 60%),
+    radial-gradient(720px circle at 54% 92%, rgba(125, 211, 252, 0.22) 0%, transparent 62%),
+    linear-gradient(
+      122deg,
+      transparent 22%,
+      rgba(255, 255, 255, 0.62) 45%,
+      rgba(186, 230, 253, 0.28) 54%,
+      transparent 72%
+    );
 }
 
 .app-topbar {
   height: var(--topbar-height);
-  background: var(--card-bg);
-  border-bottom: 1px solid var(--border-color);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.76) 0%,
+    rgba(246, 250, 255, 0.64) 100%
+  );
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    inset 0 -1px 0 rgba(148, 163, 184, 0.16),
+    0 4px 20px rgba(27, 54, 93, 0.05);
   padding: 0 24px;
   display: flex;
   align-items: center;
@@ -743,20 +1004,59 @@ onBeforeUnmount(() => {
 }
 
 .user-trigger {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   cursor: pointer;
-  padding: 6px 10px;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-primary);
-  transition: background 0.15s ease;
+  padding: 5px 12px 5px 6px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--navy-900);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(238, 245, 255, 0.62) 100%
+  );
+  backdrop-filter: blur(14px) saturate(175%);
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.96),
+    0 3px 12px rgba(27, 54, 93, 0.07);
+  transition: background 0.2s ease, box-shadow 0.22s ease, transform 0.2s ease;
 }
 
 .user-trigger:hover {
-  background: var(--navy-50);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(234, 243, 255, 0.8) 100%
+  );
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.98),
+    0 6px 18px rgba(27, 54, 93, 0.12);
+  transform: translateY(-1px);
+}
+
+.user-trigger-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #1b365d 0%, #2b6cb0 100%);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(27, 54, 93, 0.24);
+}
+
+.user-caret {
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .dropdown-profile {
@@ -773,6 +1073,8 @@ onBeforeUnmount(() => {
 }
 
 .app-content {
+  position: relative;
+  z-index: 1;
   flex: 1;
   padding: 22px 24px 32px;
   max-width: 1480px;
@@ -794,6 +1096,9 @@ onBeforeUnmount(() => {
   }
   .app-main {
     margin-left: 0;
+  }
+  .app-main::before {
+    left: 0;
   }
   .mobile-menu-btn {
     display: inline-flex;
